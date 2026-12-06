@@ -130,7 +130,7 @@ function buildMetrics(view){
  resources[1].row.append(activityRow);
  const diskGraph={chart:activityChart,strip:activityStrip,reading};
  const net=networkUI.card(node);content.replaceChildren(cpu,grid,net);
- Object.assign(view,{number,value,temperature,steal,strip,chart,resources,swap,diskGraph,net});
+ Object.assign(view,{number,value,temperature,steal,strip,chart,resources,swap,swapRow,diskGraph,net});
 }
 function plotHistory(view,samples,motion,at,defaultPeriod){
  const previous=view.history||[];
@@ -179,16 +179,21 @@ function updateMetrics(view){
   patchResource(view.resources[1],diskTotal(n),n.online,motion?period:0);
  if(!painted||painted.swap?.used!==n.swap?.used||painted.swap?.total!==n.swap?.total){
   setText(view.swap,n.online&&n.swap?display(n.swap.used)+' / '+display(n.swap.total)+' GiB':'暂无数据');
-  view.swap.classList.toggle('swap-warning',n.online&&percent(n.swap?.used,n.swap?.total)>=85);
+  const ratio=n.online?percent(n.swap?.used,n.swap?.total):null;
+  view.swap.classList.toggle('swap-warning',ratio>=85);
+  patchMeter(view.swapRow,ratio,'Swap 使用率',n.online&&n.swap?.total===0?'Swap 未启用':undefined);
  }
- const disk=view.diskGraph,samples=n.diskActivityHistory;
- const available=n.online&&finite(samples?.at(-1));
- setText(disk.reading,available?samples.at(-1).toFixed(1)+'%':'—');
- disk.chart.hidden=!available;
- if(available)plotHistory(disk,samples,motion,at,period);
- else if(disk.history){disk.motion?.cancel();disk.motion=null;disk.history=null;}
+ updateDiskActivity(view.diskGraph,n,motion,at,period);
  networkUI.updateCard(view.net,n);
  view.lastPainted=n;
+}
+function updateDiskActivity(graph,node,motion,at,period){
+ const samples=node.diskActivityHistory,available=node.online&&finite(samples?.at(-1));
+ const reading=available?samples.at(-1).toFixed(1)+'%':'—';
+ setText(graph.reading,reading);graph.chart.hidden=!available;
+ if(available)plotHistory(graph,samples,motion,at,period);
+ else if(graph.history){graph.motion?.cancel();graph.motion=null;graph.history=null;}
+ return available;
 }
 function patchResource(r,values,online,duration){
  const used=online?values?.used:null,total=values?.total,ratio=percent(used,total),value=display(used);
@@ -265,12 +270,13 @@ $('#country-filter').addEventListener('change',event=>{state.country=event.targe
 $('#group-filter').addEventListener('change',event=>{state.group=event.target.value;boardPager.reset();render();});
 $('#sort').addEventListener('change',event=>{state.sort=event.target.value;boardPager.reset();render();});
 $('#clear-filters').addEventListener('click',()=>{state.query='';state.status='all';state.country='all';state.group='all';$('#group-filter').value='all';state.sort='default';$('#search').value='';$('#country-filter').value='all';$('#sort').value='default';boardPager.reset();render();$('#search').focus();});
-function patchDetailMeter(parent,value,label){
+function patchMeter(parent,value,label,missingLabel=label+'暂无数据'){
  let track=parent.querySelector('.metric-meter');
  if(!track||((track.tagName==='METER')!==finite(value))){
-  const next=meter(value,label);if(track)track.replaceWith(next);else parent.append(next);return;
+  const next=meter(value,label);if(track)track.replaceWith(next);else parent.append(next);track=next;
  }
- if(finite(value)&&track.value!==value){
+ if(!finite(value)){track.setAttribute('aria-label',missingLabel);return;}
+ if(track.value!==value){
   track.value=value;track.classList.toggle('warning',value>=85);track.setAttribute('aria-valuetext',value.toFixed(1)+'%');
  }
 }
@@ -283,7 +289,7 @@ function detailUsageRow(className,showPercent=false){
   const ratio=online?percent(amount?.used,amount?.total):null;
   setText(size,(online?display(amount?.used):'—')+' / '+display(amount?.total)+' GiB');
   if(usage)setText(usage,finite(ratio)?ratio.toFixed(1)+'%':'');
-  patchDetailMeter(item,ratio,label+'使用率');
+  patchMeter(item,ratio,label+'使用率');
  }
  return {item,update};
 }
@@ -352,6 +358,12 @@ function createDetail(node){
  memoryList.append(memory.item,swap.item);resources.append(memoryHeader,memoryList);
  const disks=el('section'),diskHeader=el('div','section-heading'),count=el('span'),list=el('ul','detail-usage-list disk-list'),rows=[];
  diskHeader.append(el('h3','','磁盘'),count);disks.append(diskHeader,list);
+ const diskChart=el('section','detail-chart disk-activity-detail'),diskHeading=el('div','section-heading');
+ const diskReading=el('span'),diskViewport=el('div','live-chart'),diskStrip=el('div','chart-strip');
+ const diskGraph={chart:diskViewport,strip:diskStrip,reading:diskReading},diskAxis=axis.cloneNode(true);
+ diskHeading.append(el('h3','','磁盘活动'),diskReading);
+ diskViewport.setAttribute('role','img');diskViewport.setAttribute('aria-label','最近两分钟磁盘活动率');
+ diskViewport.append(diskStrip);diskChart.append(diskHeading,diskViewport,diskAxis);disks.append(diskChart);
  const network=networkUI.detail();
  root.replaceChildren(heading,hardware,chart,perCore.section,stealChart,notice,resources,disks,network.section);
  const updateAdmin=admin?.decorateDetail(root,node);
@@ -394,9 +406,10 @@ function createDetail(node){
    if(!rows[i]){const view=detailUsageRow('disk-item');rows.push(view);list.append(view.item);}
    rows[i].update(disk.name,disk,n.online);
   });
+  diskAxis.hidden=!updateDiskActivity(diskGraph,n,previous?.online&&!reducedMotion.matches,performance.now(),3000);
   network.update(n);updateAdmin?.();previous=n;
  }
- return {id:node.id,update,destroy:()=>{graph.motion?.cancel();stealGraph.motion?.cancel();}};
+ return {id:node.id,update,destroy:()=>{graph.motion?.cancel();stealGraph.motion?.cancel();diskGraph.motion?.cancel();}};
 }
 function showDetail(node){
  if(detailView?.id!==node.id){detailView?.destroy();detailView=createDetail(node);}

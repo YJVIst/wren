@@ -80,13 +80,15 @@ html[data-appearance=anime][data-theme=dark]{--bg:#25243a;--text:#f1e9f6;--muted
 .server-card .resource-grid{min-height:112px;align-items:start}
 .server-card .network-block{margin-top:auto;min-height:108px}
 .server-card .card-footer{flex:none}
-.memory-swap{display:flex;align-items:center;justify-content:space-between;gap:5px;padding-top:8px;margin-top:7px;border-top:1px dashed var(--line);color:var(--quiet);font-size:9px;line-height:1.4}
+.memory-swap{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:3px 5px;padding-top:8px;margin-top:7px;border-top:1px dashed var(--line);color:var(--quiet);font-size:9px;line-height:1.4}
 .disk-activity{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:4px;min-width:0;margin-top:7px;padding-top:8px;border-top:1px dashed var(--line);font-size:9px;line-height:1.4;color:var(--quiet)}
 .disk-activity-chart{height:14px;min-width:0;color:var(--chart)}
 .disk-activity-chart.warning{color:var(--warning)}
 .disk-activity-chart[hidden]{display:none}
 .activity-reading{grid-column:3;text-align:right;font-variant-numeric:tabular-nums;min-width:5ch}
 .memory-swap .swap-label{font-size:9px;flex:none}.memory-swap .swap-label svg{width:10px;height:10px}
+.memory-swap>.metric-meter{grid-column:1/-1;min-width:0;margin-top:0;height:4px}
+.memory-swap>.metric-meter::-webkit-meter-bar{height:4px}
 .memory-swap .swap-usage{font-variant-numeric:tabular-nums;text-align:right;overflow-wrap:anywhere}
 .detail-inspector-link{display:inline-flex!important;font-size:11px!important;padding:4px 9px!important;margin-top:8px;min-height:28px}
 @media(max-width:600px){.disk-activity,.memory-swap,.memory-swap .swap-label{font-size:10px}.server-card .resource-grid{min-height:116px}}
