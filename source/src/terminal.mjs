@@ -10,8 +10,9 @@ import {findTransferContext} from './transfers.mjs';
 const transferClaims=new Set();
 import {Terminal} from './xterm.mjs';
 import {FitAddon} from './addon-fit.mjs';
-function createSession(api,root,dialog,onClose,onState,getRecord){
+function createSession(api,root,dialog,onClose,onMinimize,onState,getRecord){
  const $=s=>root.querySelector(s),mount=$('#terminal-mount'),placeholder=$('.terminal-placeholder');
+ const workspaceActive=()=>dialog.open||dialog.dataset.minimized==='true';
  const mobile=dialog.dataset.layout==='mobile';
  let phone=null,fitFrame=0;
  let separateFiles=false,socket=null,term=null,fit=null,search=null,sendInput=()=>{},resize=null,touch=null,current=null,generation=0,connected=false,transferSession='',shellSession='',lookedForTransfers=false;
@@ -40,13 +41,13 @@ function createSession(api,root,dialog,onClose,onState,getRecord){
  function claimFiles(id){if(transferSession)transferClaims.delete(transferSession);transferSession=id||'';if(transferSession)transferClaims.add(transferSession);}
  async function end(force=false){reconnect.reset();const id=shellSession;if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'close'}));stop(true);if(id&&!force){try{await api('/api/admin/terminal-close','POST',{id},{keepalive:true});}catch(e){if(![401,404].includes(e.status)&&!e.staleSession){hint('结束会话尚未确认，网络恢复后请重试；脱离连接的会话将在 5 分钟后清理。');throw e;}}}shellSession='';files?.end();claimFiles('');}
 
- const reconnect=new TerminalRetry({retry:()=>{if(current&&dialog.open)start(true);},waiting:(delay,attempt,total)=>{state('等待重连');hint('连接中断，'+delay/1000+' 秒后重连（'+attempt+'/'+total+'）。将恢复原 SSH 会话。');}});
+ const reconnect=new TerminalRetry({retry:()=>{if(current&&workspaceActive())start(true);},waiting:(delay,attempt,total)=>{state('等待重连');hint('连接中断，'+delay/1000+' 秒后重连（'+attempt+'/'+total+'）。将恢复原 SSH 会话。');}});
  const state=(value,ready=false)=>{$('#terminal-state').textContent=value;phone?.update(ready,value);onState(ready,value);};
  const hint=value=>{$('#terminal-hint').textContent=value;$('#terminal-footer-state').textContent=value;};
  function stop(clear=false){fileChannel?.stop();monitor?.stop();route?.stop();reconnect.cancel();keys.ready(false);sendInput=()=>{};files?.suspend();closePaste();commandReady(false);generation++;connected=false;if(socket){socket.onclose=null;socket.close(1000,'closed');socket=null;}resize?.disconnect();resize=null;cancelAnimationFrame(fitFrame);fitFrame=0;state('已断开');if(clear){touch?.();touch=null;term?.dispose();term=null;fit=null;mount.replaceChildren();mount.hidden=true;placeholder.hidden=false;hint('关闭标签后可重新连接。');}else if(term){term.options.disableStdin=true;}}
  function open(record){stop(true);current=record;if(phone)phone.setName(record.public.name);else{$('#terminal-title').textContent=record.public.name;$('#terminal-target').textContent=record.username+'@'+record.ip+':'+record.port;}state('未连接');hint(record.demo?'演示节点暂不支持 SSH。':record.public.online?'正在连接…':'节点暂未在线，请在上线后重新打开终端。');if(!dialog.open)dialog.showModal();if(!mobile)loadCommands();if(!record.demo)start();}
- async function start(automatic=false){if(!current||!dialog.open)return;const retrying=automatic===true;if(!retrying)reconnect.reset();if(!mobile&&!lookedForTransfers){lookedForTransfers=true;claimFiles(findTransferContext(current.public.id,transferClaims));}if(transferSession&&!files?.hasTransfers()&&connected)claimFiles('');stop(true);const run=generation;hint('正在请求终端授权…');state('连接中');
-  try{const result=await api('/api/admin/terminal-ticket','POST',{id:current.public.id});if(run!==generation||!dialog.open)return;
+ async function start(automatic=false){if(!current||!workspaceActive())return;const retrying=automatic===true;if(!retrying)reconnect.reset();if(!mobile&&!lookedForTransfers){lookedForTransfers=true;claimFiles(findTransferContext(current.public.id,transferClaims));}if(transferSession&&!files?.hasTransfers()&&connected)claimFiles('');stop(true);const run=generation;hint('正在请求终端授权…');state('连接中');
+  try{const result=await api('/api/admin/terminal-ticket','POST',{id:current.public.id});if(run!==generation||!workspaceActive())return;
    term=new Terminal({fontFamily:'Consolas, "Cascadia Mono", "SFMono-Regular", Menlo, "DejaVu Sans Mono", "Liberation Mono", monospace',fontSize:mobile?14:13,lineHeight:mobile?1.15:1.25,minimumContrastRatio:4.5,scrollback:5000,cursorBlink:true,allowProposedApi:false,disableStdin:true,allowTransparency:!mobile,theme:terminalAppearance({mobile})});fit=new FitAddon();term.loadAddon(fit);search=new SearchAddon();term.loadAddon(search);
    // Block terminal-controlled links, clipboard access and window operations.
    term.parser.registerOscHandler(52,()=>true);term.parser.registerOscHandler(8,()=>true);term.parser.registerOscHandler(0,()=>true);term.parser.registerOscHandler(2,()=>true);
@@ -60,7 +61,7 @@ function createSession(api,root,dialog,onClose,onState,getRecord){
     else if(entries.some(entry=>entry.target===mount))fitVisible();
    });resize.observe(mount);
    const renderedRows=!mobile&&mount.querySelector('.xterm-rows');if(renderedRows)resize.observe(renderedRows);
-   ws.onopen=()=>{if(run===generation&&dialog.open)send(JSON.stringify({type:'authorize',ticket:result.ticket,transferSession,shellSession,cols:term.cols,rows:term.rows}));};
+   ws.onopen=()=>{if(run===generation&&workspaceActive())send(JSON.stringify({type:'authorize',ticket:result.ticket,transferSession,shellSession,cols:term.cols,rows:term.rows}));};
    ws.onmessage=event=>{if(run!==generation)return;if(typeof event.data==='string'){let message;try{message=JSON.parse(event.data);}catch{stop();return;}if(message.type==='session'){shellSession=message.shellSession||'';return;}if(message.type==='file_result'){files?.receive(message);return;}if(message.type==='ready'){
     connected=true;reconnect.connected();claimFiles(message.transferSession);shellSession=message.shellSession||'';
     const writable=message.terminal!==false;term.options.disableStdin=!writable;
@@ -74,10 +75,10 @@ function createSession(api,root,dialog,onClose,onState,getRecord){
      monitor.start();route.start();
     }
     hint(message.restored?'已恢复原会话':'');
-    if(!mobile)term.focus();
+    if(!mobile&&dialog.open&&root.isConnected)term.focus();
    }else if(message.type==='error'){retryDecision=message.retryable===true;if(!connected&&!shellSession)claimFiles('');if(message.status===410){shellSession='';}failure=message.error||message.message||'连接失败';state(failure);term.write(connected?'\r\n终端连接已中断，请查看下方提示。\r\n':'\r\n连接未完成，请重新连接。\r\n');}else if(message.type==='notice'){term.write('\r\n'+message.message+'\r\n');}else if(message.type==='closed'){retryDecision=false;shellSession='';failure=message.message||'远端 SSH 会话已结束';state('会话已结束');}}else{term.write(new Uint8Array(event.data),()=>send(JSON.stringify({type:'ack'})));}};
-   ws.onerror=()=>state('连接异常');ws.onclose=event=>{if(run!==generation)return;fileChannel?.stop();monitor?.stop();route?.stop();reconnect.cancel();connected=false;keys.ready(false);sendInput=()=>{};files?.suspend();closePaste();commandReady(false);term.options.disableStdin=true;state('已断开');if(files&&!files.hasTransfers())claimFiles('');hint(failure||(shellSession?'连接中断，正在尝试恢复原会话。':'会话已结束，请关闭此标签后新建连接。'));resize?.disconnect();if(canRetryClose(event.code,retryDecision)&&dialog.open){if(!reconnect.schedule())hint((failure||'连接中断')+'；自动重试已结束，请关闭此标签后重新连接。');}};
-  }catch(error){if(run===generation&&dialog.open){hint(error.message);state('连接失败');if(canRetryRequest(error)&&!reconnect.schedule())hint(error.message+'；自动重试已结束，请关闭此标签后重新连接。');}}
+   ws.onerror=()=>state('连接异常');ws.onclose=event=>{if(run!==generation)return;fileChannel?.stop();monitor?.stop();route?.stop();reconnect.cancel();connected=false;keys.ready(false);sendInput=()=>{};files?.suspend();closePaste();commandReady(false);term.options.disableStdin=true;state('已断开');if(files&&!files.hasTransfers())claimFiles('');hint(failure||(shellSession?'连接中断，正在尝试恢复原会话。':'会话已结束，请关闭此标签后新建连接。'));resize?.disconnect();if(canRetryClose(event.code,retryDecision)&&workspaceActive()){if(!reconnect.schedule())hint((failure||'连接中断')+'；自动重试已结束，请关闭此标签后重新连接。');}};
+  }catch(error){if(run===generation&&workspaceActive()){hint(error.message);state('连接失败');if(canRetryRequest(error)&&!reconnect.schedule())hint(error.message+'；自动重试已结束，请关闭此标签后重新连接。');}}
  }
  let commandLoad=0,commandDisposed=false,commandAvailable=false;
  function commandReady(value){commandAvailable=value;for(const b of root.querySelectorAll('.terminal-command-run'))b.disabled=!value;}
@@ -86,7 +87,7 @@ function createSession(api,root,dialog,onClose,onState,getRecord){
   status.textContent='正在加载常用命令…';
   try{
    const result=await api('/api/admin/commands');
-   if(commandDisposed||run!==commandLoad||!dialog.open)return;
+   if(commandDisposed||run!==commandLoad||!workspaceActive())return;
    list.replaceChildren();
    for(const command of result.commands){
     const row=document.createElement('div'),name=document.createElement('span'),button=document.createElement('button');
@@ -107,13 +108,14 @@ function createSession(api,root,dialog,onClose,onState,getRecord){
  function openPaste(){if(!connected||term?.options.disableStdin)return;$('#paste-error').textContent='';$('#terminal-paste-dialog').showModal();$('#terminal-paste-input').focus();}
  $('#paste-close').addEventListener('click',closePaste);$('#paste-cancel').addEventListener('click',closePaste);$('#terminal-paste-dialog').addEventListener('close',()=>{$('#terminal-paste-input').value='';});
  $('#terminal-paste-form').addEventListener('submit',event=>{event.preventDefault();const script=$('#terminal-paste-input').value.replace(/\r\n?/g,'\n').trimEnd();const bytes=new TextEncoder().encode(script+'\n');if(!script.trim()){return;}if(bytes.length>8192||/[\x00-\x08\x0b-\x1f\x7f]/.test(script)){$('#paste-error').textContent='命令最多 8192 字节，且不能含特殊控制字符。';return;}if(!connected||socket?.readyState!==WebSocket.OPEN){$('#paste-error').textContent='连接已断开，请重新连接。';return;}if(socket.bufferedAmount>128*1024){$('#paste-error').textContent='正在发送其他内容，请稍后重试。';return;}socket.send(bytes);closePaste();term.focus();});
+ $('#terminal-minimize').addEventListener('click',onMinimize);
  $('#terminal-close').addEventListener('click',onClose);$('#terminal-maximize').addEventListener('click',()=>{const active=dialog.classList.toggle('is-expanded');$('#terminal-maximize').setAttribute('aria-pressed',String(active));$('#terminal-maximize').textContent=active?'还原':'展开';queueFit();});
  const keys=createTerminalKeys({root,mobile,getTerm:()=>term,getSearch:()=>search,send:value=>sendInput(value),paste:openPaste,fit:queueFit});
  const files=mobile?null:createFileBrowser({dialog,scope:root,onCommands:loadCommands,send:(value,action)=>{if(separateFiles&&!isInspection(action)){fileChannel.send(value);return;}if(!connected||socket?.readyState!==WebSocket.OPEN)throw Error('SSH 连接已断开');if(socket.bufferedAmount>128*1024)throw Error('正在发送其他内容，请稍后重试');socket.send(value);},onResize:fitVisible,onTerminal:()=>{if(connected)term?.focus();}});
  const fileChannel=mobile?null:createFileChannel({api,onReady:context=>{if(connected)files.ready(true,context);},onMessage:message=>files.receive(message),onDisconnect:()=>files.suspendFiles(),onStatus:message=>files.status(message)});
  const monitor=mobile?null:createTerminalMonitor({root,getRecord,connected:()=>connected,request:files.request,onVolumes:files.setVolumes});
  const route=mobile?null:createRouteView({root,api,getRecord,connected:()=>connected,getTransfer:()=>transferSession});
- if(mobile)phone=createMobileTerminal({root,dialog,getTerm:()=>term,close:onClose,loadCommands,fit:fitVisible,resetKeys:()=>keys.reset()});
+ if(mobile)phone=createMobileTerminal({root,dialog,getTerm:()=>term,close:onClose,minimize:onMinimize,loadCommands,fit:fitVisible,resetKeys:()=>keys.reset()});
  async function confirmClose(){reconnect.cancel();if(!files)return true;const discard=await files.confirmDiscard();if(!discard&&!connected){state('已断开');if(!reconnect.schedule())hint('自动重试已结束，请保留文件修改后关闭标签并重新连接。');}return discard;}
  return {open,confirm:confirmClose,fit:fitVisible,back:()=>phone?.back(),deactivate:()=>{keys.reset();phone?.reset();},refresh:()=>{monitor?.refresh();route?.refresh();},destroy:async(force=false)=>{await end(force);monitor?.destroy();route?.destroy();keys.destroy();files?.destroy();commandDisposed=true;commandLoad++;current=null;}};
 }
@@ -127,6 +129,29 @@ export function createTerminalUI(api,getRecords,toast){
  const add=document.createElement('button');add.type='button';add.className='ssh-add-session';add.textContent='+';add.setAttribute('aria-label','新建 SSH 会话');add.setAttribute('aria-expanded','false');const picker=document.createElement('div');picker.className='ssh-server-picker';picker.hidden=true;picker.setAttribute('role','group');picker.setAttribute('aria-label','选择服务器连接');
  const stage=document.createElement('div');stage.className='ssh-session-stage';bar.append(tabs,add,picker);dialog.replaceChildren(bar,stage);
  let active=null,next=0,closing=false;const sessions=new Map();
+ const launcher=document.createElement('button');
+ launcher.type='button';launcher.className='ssh-restore';launcher.hidden=true;
+ launcher.textContent='SSH';launcher.title='恢复 SSH 工作区';launcher.setAttribute('aria-label',launcher.title);
+ launcher.setAttribute('aria-controls',dialog.id);document.body.append(launcher);
+ function minimize(){
+  if(!dialog.open||!sessions.size||closing)return;
+  closePicker();
+  dialog.dataset.minimized='true';launcher.hidden=false;
+  dialog.close();launcher.focus({preventScroll:true});
+ }
+ function restore(){
+  if(!sessions.size)return;
+  delete dialog.dataset.minimized;
+  if(!dialog.open)dialog.showModal();
+  launcher.hidden=true;sizeViewport();
+  const session=sessions.get(active);
+  session?.ui?.refresh();
+  if(dialog.dataset.layout==='desktop'&&session){
+   const input=session.root.querySelector('.xterm-helper-textarea');
+   if(input?.getClientRects().length)input.focus({preventScroll:true});
+  }
+ }
+ launcher.onclick=restore;
  const viewport=window.visualViewport;
  let viewportFrame=0;
  function sizeViewport(){
@@ -147,11 +172,11 @@ export function createTerminalUI(api,getRecords,toast){
  function showPicker(){picker.replaceChildren();const records=getRecords().filter(r=>!r.removing&&r.public.online&&!r.demo);for(const r of records){const b=document.createElement('button');b.type='button';const name=document.createElement('strong'),ip=document.createElement('span');name.textContent=r.public.name;ip.textContent=r.currentIP||r.ip;ip.title=r.ip;b.append(name,ip);b.onclick=()=>{closePicker();open(r,true);};picker.append(b);}if(!records.length){const empty=document.createElement('p');empty.textContent='暂无在线服务器';picker.append(empty);}picker.hidden=false;add.setAttribute('aria-expanded','true');picker.querySelector('button')?.focus();}
  function activate(id){const s=sessions.get(id);if(!s)return;sessions.get(active)?.ui?.deactivate();active=id;stage.replaceChildren(s.root);sizeViewport();draw();requestAnimationFrame(()=>{s.ui.fit();s.ui.refresh();});}
  async function remove(id){const s=sessions.get(id);if(!s)return;activate(id);if(!await s.ui.confirm())return;try{await s.ui.destroy();}catch(e){toast(e.message,true);return;}sessions.delete(id);if(sessions.size)activate(sessions.keys().next().value);else{active=null;stage.replaceChildren();dialog.close();}draw();}
- function open(record,force=false){if(!dialog.open)dialog.dataset.layout=mobileTerminalDevice()?'mobile':'desktop';if(!force){const found=[...sessions].find(([,s])=>s.record.public.id===record.public.id);if(found){activate(found[0]);if(!dialog.open)dialog.showModal();return;}}if(sessions.size>=4){toast('最多同时打开 4 个 SSH 标签',true);return;}sessions.get(active)?.ui?.deactivate();const id=++next,root=document.createElement('div');root.className='ssh-session';root.append(shell.cloneNode(true),paste.cloneNode(true),discard.cloneNode(true));const s={root,record,ui:null};sessions.set(id,s);active=id;stage.replaceChildren(root);if(!dialog.open)dialog.showModal();s.ui=createSession(api,root,dialog,()=>remove(id),(ready,state)=>{s.ready=ready;s.state=state;draw();},()=>getRecords().find(r=>r.public.id===record.public.id)||record);s.ui.open(record);draw();sizeViewport();}
- async function close(force=false){for(const [id,s]of sessions){try{await s.ui.destroy(force);}catch(e){activate(id);toast('结束会话未确认：'+e.message,true);return;}sessions.delete(id);}active=null;stage.replaceChildren();dialog.close();draw();}
+ function open(record,force=false){if(!sessions.size)dialog.dataset.layout=mobileTerminalDevice()?'mobile':'desktop';if(!force){const found=[...sessions].find(([,s])=>s.record.public.id===record.public.id);if(found){activate(found[0]);restore();return;}}if(sessions.size>=4){toast('最多同时打开 4 个 SSH 标签',true);return;}sessions.get(active)?.ui?.deactivate();const id=++next,root=document.createElement('div');root.className='ssh-session';root.append(shell.cloneNode(true),paste.cloneNode(true),discard.cloneNode(true));const s={root,record,ui:null};sessions.set(id,s);active=id;stage.replaceChildren(root);restore();s.ui=createSession(api,root,dialog,()=>remove(id),minimize,(ready,state)=>{s.ready=ready;s.state=state;draw();},()=>getRecords().find(r=>r.public.id===record.public.id)||record);s.ui.open(record);draw();sizeViewport();}
+ async function close(force=false){launcher.hidden=true;delete dialog.dataset.minimized;for(const [id,s]of sessions){try{await s.ui.destroy(force);}catch(e){activate(id);toast('结束会话未确认：'+e.message,true);return;}sessions.delete(id);}active=null;stage.replaceChildren();dialog.close();draw();}
  // File-picker cancel events bubble; only this dialog may close the SSH workspace.
  dialog.addEventListener('cancel',async e=>{if(e.target!==dialog)return;e.preventDefault();if(!picker.hidden){closePicker();return;}if(sessions.get(active)?.ui?.back()||closing)return;if(dialog.dataset.layout==='mobile'){if(active!==null)await remove(active);return;}closing=true;try{for(const [id,s]of sessions){activate(id);if(!await s.ui.confirm())return;}await close();}finally{closing=false;}});
- dialog.addEventListener('close',e=>{if(e.target===dialog&&sessions.size)close(true);});
+ dialog.addEventListener('close',e=>{if(e.target===dialog&&!dialog.open&&!dialog.dataset.minimized&&sessions.size)close(true);});
  add.onclick=()=>picker.hidden?showPicker():closePicker();
  dialog.addEventListener('pointerdown',e=>{if(!picker.contains(e.target)&&e.target!==add)closePicker();});
  dialog.addEventListener('keydown',e=>{if(e.key==='Escape'&&!picker.hidden){e.preventDefault();e.stopPropagation();closePicker();add.focus();}});

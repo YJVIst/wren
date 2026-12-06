@@ -382,6 +382,19 @@ export function initAdmin(hooks){
  const inspectorUI=createInspectorUI(api);
  const serverUI=createServerManagement({el,button,heading:sectionHeading,getRecords:()=>records,nodeTable,openEditor});
  const operations=createOperations({el,api,toast,field,button,heading:sectionHeading,getRecords:()=>records,getAuth:()=>auth,refresh});
+ let terminalStyleReady;
+ function loadTerminalStyle(){
+  if(!terminalStyleReady){
+   terminalStyleReady=new Promise((resolve,reject)=>{
+    const link=document.createElement('link');
+    link.rel='stylesheet';link.href=new URL('./terminal-style.css',import.meta.url).href;
+    link.onload=resolve;
+    link.onerror=()=>{link.remove();terminalStyleReady=null;reject(Error('终端样式加载失败'));};
+    document.head.append(link);
+   });
+  }
+  return terminalStyleReady;
+ }
  async function openTerminal(id){
   if(!auth.authenticated)return;
   const epoch=sessionEpoch,request=++terminalRequest;
@@ -389,9 +402,9 @@ export function initAdmin(hooks){
    if(!terminalUI){
     const url=new URL('./terminal.mjs',import.meta.url);
     if(terminalRetry)url.searchParams.set('retry',String(terminalRetry));
-    const {createTerminalUI}=await import(url.href);
+    const [{createTerminalUI}]=await Promise.all([import(url.href),loadTerminalStyle()]);
     if(epoch!==sessionEpoch||request!==terminalRequest||!auth.authenticated)return;
-    terminalUI=createTerminalUI(api,()=>records,toast);
+    terminalUI??=createTerminalUI(api,()=>records,toast);
    }
    const record=records.find(n=>n.public.id===id);
    if(record)terminalUI.open(record);

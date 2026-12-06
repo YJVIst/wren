@@ -18,7 +18,7 @@ function button(label,text,action){
 }
 
 // Keep the shared terminal and command list. The phone does not mount the desktop tools.
-export function createMobileTerminal({root,dialog,getTerm,close,loadCommands,fit,resetKeys}){
+export function createMobileTerminal({root,dialog,getTerm,close,minimize,loadCommands,fit,resetKeys}){
  const shell=root.querySelector('.terminal-shell');
  const pane=shell.querySelector('#terminal-panel'),commands=shell.querySelector('#terminal-command-pane');
  const state=shell.querySelector('#terminal-state'),hint=shell.querySelector('#terminal-footer-state');
@@ -77,7 +77,9 @@ export function createMobileTerminal({root,dialog,getTerm,close,loadCommands,fit
   if(!menu.hidden&&!menu.contains(e.target)&&!more.contains(e.target))tools(false);
   if(dialog.classList.contains('mobile-sessions-open')&&!connection.contains(e.target))sessions(false);
  });
- header.append(back,connection,keyboard,more);
+ const collapse=button('最小化 SSH','−',minimize);
+ collapse.className='ssh-mobile-minimize';
+ header.append(back,connection,keyboard,collapse,more);
  shell.replaceChildren(header,menu,state,pane,commands,hint);
  return {
   setName(value){name=value;title.textContent=name;connection.setAttribute('aria-label','切换 SSH 会话，'+name);},

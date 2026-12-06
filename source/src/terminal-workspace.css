@@ -1,12 +1,12 @@
 /* Layout additions use the original terminal typography and controls. */
-#terminal-dialog{--text:#283643;--muted:#657583;--quiet:#80909a;--accent:#327ba3;--line:#dfe5ea;--edge:#cbd4db;--glass:#fff;--glass-strong:#f5f8fa;--inset:#f6f8fa;--dialog:#fff;--accent-wash:#eaf3f8;--focus:#75aac7;--warning:#a03b39;--file-width:254px;--bottom-height:208px;--theme-button-color:#357b9f;--theme-button-text:#fff;color-scheme:light;color:#283643;background:#fff!important;border:1px solid #bbc8d1!important;border-radius:19px!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:0 30px 100px rgba(0,0,0,.4)!important;width:min(1240px,calc(100vw - 64px));height:min(760px,calc(100dvh - 48px));max-height:calc(100dvh - 16px);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.5}
+#terminal-dialog{--text:#283643;--muted:#657583;--quiet:#80909a;--accent:#327ba3;--line:#dfe5ea;--edge:#cbd4db;--glass:#fff;--glass-strong:#f5f8fa;--inset:#f6f8fa;--dialog:#fff;--accent-wash:#eaf3f8;--focus:#75aac7;--warning:#a03b39;--file-width:254px;--bottom-height:208px;--theme-button-color:#357b9f;--theme-button-text:#fff;color-scheme:light;color:#283643;background:#fff!important;border:1px solid #bbc8d1!important;border-radius:19px!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:0 30px 100px rgba(0,0,0,.4)!important;width:min(1240px,calc(100vw - 64px));height:min(760px,calc(100dvh - 48px));max-height:calc(100dvh - 16px);font-family:inherit;font-size:14px;line-height:1.5}
 #terminal-dialog.is-expanded{width:calc(100vw - 16px);height:calc(100dvh - 16px)}
 #terminal-dialog [hidden]{display:none!important}
 #terminal-dialog button,#terminal-dialog select{color:#344955;border-color:#d6e0e6;background:#fff;font-family:inherit;box-shadow:none;border-radius:7px}
 #terminal-dialog button:disabled{opacity:.4;cursor:default}
 #terminal-dialog button:focus-visible,#terminal-dialog input:focus-visible{outline:2px solid #5099c0;outline-offset:-2px}
 #terminal-dialog button:hover:not(:disabled){background:#edf4f8}
-#terminal-dialog .ssh-session-bar{position:relative;gap:2px;padding:4px 125px 4px 6px;background:#fff;min-height:38px;border-bottom:1px solid #dfe5ea;flex-wrap:nowrap}
+#terminal-dialog .ssh-session-bar{position:relative;gap:2px;padding:4px 188px 4px 6px;background:#fff;min-height:38px;border-bottom:1px solid #dfe5ea;flex-wrap:nowrap}
 #terminal-dialog .ssh-session-tabs{flex:0 1 auto;gap:3px;min-width:0}
 #terminal-dialog .ssh-session-tab{background:#fff;border:1px solid #e1e7eb;border-radius:7px}
 #terminal-dialog .ssh-session-tab.active{background:#f0f6fa;border-color:#afc6d5}
@@ -20,7 +20,7 @@
 #terminal-dialog .ssh-server-picker{position:absolute;z-index:15;top:100%;left:10px;width:280px;max-width:calc(100vw - 50px);max-height:320px;overflow:auto;background:#fff;border:1px solid #cbd7df;box-shadow:0 8px 24px #152d4326;border-radius:5px;padding:5px}
 #terminal-dialog .ssh-server-picker button{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;padding:9px;text-align:left}
 #terminal-dialog .ssh-server-picker strong{font-weight:500;overflow:hidden;text-overflow:ellipsis}
-#terminal-dialog .ssh-server-picker span{min-width:0;white-space:pre-line;overflow-wrap:anywhere;color:#73828d;font-size:11px}
+#terminal-dialog .ssh-server-picker span{min-width:0;white-space:pre-line;overflow-wrap:anywhere;color:#73828d;font-size:var(--address-font-size);font-weight:400}
 #terminal-dialog .terminal-header{position:absolute;right:7px;top:4px;z-index:2;padding:0;border:0;background:transparent;min-height:0}
 #terminal-dialog .terminal-actions{display:flex;gap:5px}
 #terminal-dialog .terminal-actions button{padding:5px 10px;border:1px solid #dce4e9;font-size:12px}
@@ -41,7 +41,7 @@
 #terminal-dialog #terminal-footer-state{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #terminal-dialog .file-sidebar{position:relative;background:#fff;color:#344955;overflow:auto;flex:0 0 var(--file-width);width:var(--file-width);min-width:220px;padding:10px 12px 0;scrollbar-color:#c9d4db transparent;backdrop-filter:none}
 #terminal-dialog #terminal-monitor{flex:none}
-#terminal-dialog .terminal-node-ip{white-space:pre-line;font:550 12px ui-monospace,monospace;padding-right:18px;overflow-wrap:anywhere;margin-bottom:4px;color:#253d4d}
+#terminal-dialog .terminal-node-ip{white-space:pre-line;font-size:var(--address-font-size);padding-right:18px;overflow-wrap:anywhere;margin-bottom:4px;color:#253d4d}
 #terminal-dialog .terminal-system-line{font-size:11px;color:#76848c;line-height:1.8;font-variant-numeric:tabular-nums}
 #terminal-dialog .terminal-resource{font-size:11px;margin-top:10px}
 #terminal-dialog .terminal-resource>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#4f646d;font-variant-numeric:tabular-nums}
@@ -112,7 +112,7 @@
 #terminal-dialog .is-error{color:#a33e3b!important}
 @media(max-width:700px){
  #terminal-dialog{width:calc(100vw - 12px);height:calc(100dvh - 16px);max-height:calc(100dvh - 16px)}
- #terminal-dialog .ssh-session-bar{padding-right:105px;min-height:37px}
+ #terminal-dialog .ssh-session-bar{padding-right:150px;min-height:37px}
  #terminal-dialog .ssh-session-tabs{flex-basis:auto}
  #terminal-dialog .ssh-session-tab button:first-child{max-width:125px;padding:5px}
  #terminal-dialog .ssh-add-session{flex-basis:27px}
@@ -154,12 +154,13 @@
 /* Compact desktop chrome; terminal glyph rendering remains unchanged. */
 #terminal-dialog .terminal-toolbar>button{min-height:27px}
 #terminal-dialog .terminal-chart-axis{font-size:10px}
-#terminal-dialog .terminal-node-ip{font-weight:550;letter-spacing:0}
+#terminal-dialog .terminal-node-ip{font-weight:400;letter-spacing:0}
 #terminal-dialog #terminal-route table{min-width:620px}
 #terminal-dialog #terminal-route td{padding-top:5px;padding-bottom:5px}
 #terminal-dialog #terminal-route th{font-weight:500}
 #terminal-dialog .route-ttl{width:44px;color:#7d8d97}
-#terminal-dialog .route-address,#terminal-dialog .route-latency{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px}
+#terminal-dialog .route-address{font-family:inherit;font-weight:400;font-size:var(--address-font-size)}
+#terminal-dialog .route-latency{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px}
 #terminal-dialog .route-operator{min-width:160px;max-width:320px}
 #terminal-dialog .route-operator span{display:block;max-width:280px;overflow:hidden;text-overflow:ellipsis;font-size:11px;color:#465c6a}
 #terminal-dialog .route-operator small{display:block;color:#6f8390;font:10px ui-monospace,monospace}
@@ -230,3 +231,11 @@ body:has(#terminal-dialog[open]) :is(.server-card,.glass){backdrop-filter:none!i
 /* Modal scrolling never reaches the dashboard, including terminal scrollback edges. */
 html:has(dialog[open]),body:has(dialog[open]){overflow:hidden;overscroll-behavior:none}
 #terminal-dialog :is(.xterm-viewport,.xterm-scrollable-element,.file-sidebar,.terminal-table-scroll,#terminal-command-pane,.terminal-processes,.cm-scroller){overscroll-behavior:contain}
+
+.ssh-restore:not([hidden]){
+ position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));z-index:30;
+ min-height:44px;padding:0 16px;border:1px solid var(--edge);border-radius:22px;
+ background:var(--dialog);color:var(--text);box-shadow:0 4px 18px #172d412b;
+ font:inherit;font-weight:600;cursor:pointer;
+}
+.ssh-restore::before{content:'›_';margin-right:6px;color:var(--accent)}
