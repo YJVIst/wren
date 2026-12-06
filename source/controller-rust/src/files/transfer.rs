@@ -9,7 +9,7 @@ pub(super) const CHUNK: usize = 128 * 1024;
 pub(super) struct Transfer {
     id: String,
     sftp: Sftp,
-    handle: String,
+    handle: Vec<u8>,
     path: String,
     upload: bool,
     size: u64,
@@ -291,7 +291,7 @@ pub(super) async fn handle(files: &mut Files, r: &Request) -> Result<Value, Prob
         files.transfer = Some(Transfer {
             id,
             sftp: c,
-            handle,
+            handle: handle.into_bytes(),
             path,
             upload,
             size,
@@ -670,7 +670,7 @@ async fn resume(files: &mut Files, r: &Request) -> Result<Value, Problem> {
     files.transfer = Some(Transfer {
         id: v.id,
         sftp: c,
-        handle,
+        handle: handle.into_bytes(),
         path: v.path,
         upload: v.upload,
         size: v.size,

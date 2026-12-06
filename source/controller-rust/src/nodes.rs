@@ -1,5 +1,5 @@
 use crate::{core::*, model::*};
-use chrono::{DateTime, Datelike, FixedOffset, TimeZone, Utc};
+use jiff::{Timestamp, tz::Offset};
 use serde::Deserialize;
 use serde_json::{Value, json};
 #[derive(Default, Deserialize)]
@@ -49,29 +49,26 @@ struct CommandInput {
     name: String,
     script: String,
 }
-pub fn zone() -> FixedOffset {
-    FixedOffset::east_opt(8 * 3600).unwrap()
+pub fn zone() -> Offset {
+    Offset::constant(8)
 }
 pub fn renewal_day(value: &str) -> String {
-    DateTime::parse_from_rfc3339(value)
-        .map(|d| d.with_timezone(&zone()).format("%Y-%m-%d").to_string())
+    value
+        .parse::<Timestamp>()
+        .map(|ts| zone().to_datetime(ts).date().to_string())
         .unwrap_or_default()
 }
 pub fn renewal_due(n: &Node, at: i64) -> bool {
-    if !n.notify_renewal || n.demo || n.expires_at.is_empty() {
+    if !n.notify_renewal || n.demo {
         return false;
     }
-    let Ok(day) = DateTime::parse_from_rfc3339(&n.expires_at) else {
+    let Ok(expiry) = n.expires_at.parse::<Timestamp>() else {
         return false;
     };
-    let day = day.with_timezone(&zone()).date_naive();
-    let start = zone()
-        .from_local_datetime(&day.and_hms_opt(0, 0, 0).unwrap())
-        .single()
-        .unwrap()
-        .timestamp()
-        - 3 * 86400;
-    at >= start
+    let midnight = zone().to_datetime(expiry).date().at(0, 0, 0, 0);
+    zone()
+        .to_timestamp(midnight)
+        .is_ok_and(|start| at >= start.as_second() - 3 * 86400)
 }
 pub fn admin_node(n: &Node) -> Value {
     let mut v = serde_json::to_value(n).expect("node serializable");
@@ -81,19 +78,59 @@ pub fn admin_node(n: &Node) -> Value {
     v["nextRenewalExpiry"] = json!(crate::billing::next_expiry(n).ok());
     v
 }
+// Jiff represents a leap second as :59. Keep the explicit RFC 3339 label
+// when normalizing an expiry that already carries it.
+pub fn expiry_utc(ts: Timestamp, source: &str) -> String {
+    if source.get(17..19) == Some("60") {
+        ts.strftime("%Y-%m-%dT%H:%M:60Z").to_string()
+    } else {
+        format!("{ts:.0}")
+    }
+}
 fn expiry(s: &str) -> Option<String> {
     let s = s.trim();
     if s.is_empty() {
         return Some(String::new());
     }
-    let d = DateTime::parse_from_rfc3339(s).ok()?;
-    if !(2000..=2199).contains(&d.year()) {
+    // Keep the API's RFC 3339 shape and the year in the submitted offset.
+    // Jiff also accepts shorter ISO dates and zone annotations.
+    let bytes = s.as_bytes();
+    if bytes.len() < 20
+        || bytes[4] != b'-'
+        || bytes[7] != b'-'
+        || !matches!(bytes[10], b'T' | b't' | b' ')
+        || bytes[13] != b':'
+        || bytes[16] != b':'
+        || !(2000..=2199).contains(&s.get(..4)?.parse::<u16>().ok()?)
+    {
         return None;
     }
-    Some(
-        d.with_timezone(&Utc)
-            .to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
-    )
+    let offset_start = if s.ends_with(['Z', 'z']) {
+        s.len() - 1
+    } else {
+        let start = s.len().checked_sub(6)?;
+        let offset = &bytes[start..];
+        if !matches!(offset[0], b'+' | b'-')
+            || offset[3] != b':'
+            || &offset[1..3] > b"23".as_slice()
+        {
+            return None;
+        }
+        start
+    };
+    let fraction = s.get(19..offset_start)?;
+    if !fraction.is_empty()
+        && !(fraction.starts_with('.')
+            && fraction.len() > 1
+            && fraction[1..].bytes().all(|b| b.is_ascii_digit()))
+    {
+        return None;
+    }
+    // Expiries are stored with whole-second precision.
+    let timestamp = format!("{}{}", s.get(..19)?, s.get(offset_start..)?)
+        .parse::<Timestamp>()
+        .ok()?;
+    Some(expiry_utc(timestamp, s))
 }
 pub fn safe_provider_url(s: &str) -> bool {
     if s.is_empty() {
@@ -466,11 +503,16 @@ pub fn renew(app: &App, i: &mut Inner, c: &Context, id: &str, body: &[u8]) -> Ap
             let normalized = expiry(s)
                 .filter(|s| !s.is_empty())
                 .ok_or_else(|| ApiError::new(400, "新到期时间不正确"))?;
-            let new_date = DateTime::parse_from_rfc3339(&normalized)
+            let new_date = normalized
+                .parse::<Timestamp>()
                 .map_err(|_| ApiError::new(400, "新到期时间不正确"))?;
-            let old_date = DateTime::parse_from_rfc3339(&n.expires_at)
+            let old_date = n
+                .expires_at
+                .parse::<Timestamp>()
                 .map_err(|_| ApiError::new(400, "原到期时间不正确"))?;
-            if new_date <= old_date {
+            if (new_date, normalized.get(17..19) == Some("60"))
+                <= (old_date, n.expires_at.get(17..19) == Some("60"))
+            {
                 return Err(ApiError::new(400, "新到期时间必须晚于原到期时间"));
             }
             n.renewal_anchor_day = crate::billing::date_anchor(&normalized);
@@ -580,6 +622,30 @@ pub fn commands(app: &App, i: &mut Inner, c: &Context, body: &[u8]) -> ApiResult
 mod tests {
     use super::*;
     #[test]
+    fn expiry_preserves_rfc3339_and_submitted_year_bounds() {
+        for (input, utc) in [
+            ("2000-01-01T00:00:00+08:00", "1999-12-31T16:00:00Z"),
+            (
+                "2199-12-31t23:59:59.987654321987-02:00",
+                "2200-01-01T01:59:59Z",
+            ),
+            ("2024-02-29 23:12:34z", "2024-02-29T23:12:34Z"),
+            ("2017-01-01T07:59:60+08:00", "2016-12-31T23:59:60Z"),
+        ] {
+            assert_eq!(expiry(input).as_deref(), Some(utc));
+        }
+        for input in [
+            "1999-12-31T23:59:59-01:00",
+            "2025-02-29T00:00:00Z",
+            "2026-10-01T00:00Z",
+            "2026-10-01T00:00:00+24:00",
+            "2026-10-01T00:00:00Z[UTC]",
+            "2026-10-01T00:00:00.",
+        ] {
+            assert_eq!(expiry(input), None);
+        }
+    }
+    #[test]
     fn renewal_calendar_and_urls() {
         let n = Node {
             expires_at: "2026-10-03T23:00:00Z".into(),
@@ -587,9 +653,10 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(renewal_day(&n.expires_at), "2026-10-04");
-        let begin = DateTime::parse_from_rfc3339("2026-10-01T00:00:00+08:00")
+        let begin = "2026-10-01T00:00:00+08:00"
+            .parse::<Timestamp>()
             .unwrap()
-            .timestamp();
+            .as_second();
         assert!(!renewal_due(&n, begin - 1));
         assert!(renewal_due(&n, begin));
         assert!(!safe_provider_url("javascript:alert(1)"));

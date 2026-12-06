@@ -278,7 +278,9 @@ mod routing_tests {
                 },
                 last_seen: now() - 60,
                 notify_renewal: true,
-                expires_at: (chrono::Utc::now() + chrono::Duration::days(1)).to_rfc3339(),
+                expires_at: jiff::Timestamp::from_second(now() + 86400)
+                    .unwrap()
+                    .to_string(),
                 renewal_version: token(),
                 ..Default::default()
             });

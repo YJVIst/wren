@@ -87,8 +87,8 @@ html[data-appearance=anime][data-theme=dark]{--bg:#25243a;--text:#f1e9f6;--muted
 .disk-activity-chart[hidden]{display:none}
 .activity-reading{grid-column:3;text-align:right;font-variant-numeric:tabular-nums;min-width:5ch}
 .memory-swap .swap-label{font-size:9px;flex:none}.memory-swap .swap-label svg{width:10px;height:10px}
-.memory-swap>.metric-meter{grid-column:1/-1;min-width:0;margin-top:0;height:4px}
-.memory-swap>.metric-meter::-webkit-meter-bar{height:4px}
+.memory-swap>.metric-meter{--track:var(--edge);grid-column:1/-1;min-width:0;margin-top:0;height:4px}
+.memory-swap>.metric-meter::-webkit-meter-bar{height:4px;background:transparent}
 .memory-swap .swap-usage{font-variant-numeric:tabular-nums;text-align:right;overflow-wrap:anywhere}
 .detail-inspector-link{display:inline-flex!important;font-size:11px!important;padding:4px 9px!important;margin-top:8px;min-height:28px}
 @media(max-width:600px){.disk-activity,.memory-swap,.memory-swap .swap-label{font-size:10px}.server-card .resource-grid{min-height:116px}}

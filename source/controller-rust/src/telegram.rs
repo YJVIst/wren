@@ -4,8 +4,8 @@ use crate::{
     model::*,
     nodes::{renewal_day, renewal_due, zone},
 };
-use chrono::{DateTime, TimeZone};
 pub use group::api as group_api;
+use jiff::Timestamp;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -438,10 +438,13 @@ fn html(value: &str, limit: usize) -> String {
         .replace('\'', "&#39;")
 }
 pub fn text(e: &TelegramEvent) -> String {
-    let when = zone()
-        .timestamp_opt(e.at, 0)
-        .single()
-        .map(|v| v.format("%Y-%m-%d %H:%M:%S").to_string())
+    let when = Timestamp::from_second(e.at)
+        .map(|ts| {
+            zone()
+                .to_datetime(ts)
+                .strftime("%Y-%m-%d %H:%M:%S")
+                .to_string()
+        })
         .unwrap_or_default();
     let site = html(&e.site, 60);
     let footer = format!("\n\n<i>{when} · UTC+8</i>");
@@ -458,8 +461,10 @@ pub fn text(e: &TelegramEvent) -> String {
                 e.renewal_nodes.len()
             );
             for n in e.renewal_nodes.iter().take(20) {
-                let at = DateTime::parse_from_rfc3339(&n.expires_at)
-                    .map(|v| v.with_timezone(&zone()).format("%H:%M").to_string())
+                let at = n
+                    .expires_at
+                    .parse::<Timestamp>()
+                    .map(|v| zone().to_datetime(v).strftime("%H:%M").to_string())
                     .unwrap_or_else(|_| "--:--".into());
                 out.push_str(&format!(
                     "\n• <b>{}</b>  <code>{at}</code>",
@@ -535,7 +540,7 @@ fn previews(i: &Inner) -> Value {
         .map(|n| n.public.name.as_str())
         .unwrap_or("示例服务器");
     let at = now();
-    let expiry = zone().timestamp_opt(at + 3 * 86400, 0).single().unwrap();
+    let expiry = Timestamp::from_second(at + 3 * 86400).unwrap();
     let rows: Vec<_> = [
         ("offline", "服务器离线"),
         ("online", "服务器上线"),
@@ -554,10 +559,10 @@ fn previews(i: &Inner) -> Value {
                 name.into()
             },
             at,
-            renewal_day: expiry.format("%Y-%m-%d").to_string(),
+            renewal_day: zone().to_datetime(expiry).strftime("%Y-%m-%d").to_string(),
             renewal_nodes: vec![RenewalMember {
                 name: name.into(),
-                expires_at: expiry.to_rfc3339(),
+                expires_at: expiry.to_string(),
                 ..Default::default()
             }],
             ..Default::default()
@@ -832,8 +837,7 @@ mod queue_tests {
             },
             last_seen: now(),
             notify_renewal: true,
-            expires_at: (Utc::now() + chrono::Duration::days(1))
-                .to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+            expires_at: Timestamp::from_second(now() + 86400).unwrap().to_string(),
             renewal_version: token(),
             ..Default::default()
         };
@@ -901,13 +905,13 @@ mod queue_tests {
             assert!(cancel.is_cancelled());
             assert_eq!(i.telegram.queue[0].renewal_nodes.len(), 1);
             assert_ne!(i.telegram.queue[0].id, event.id);
-            i.data.nodes[1].expires_at = (Utc::now() + chrono::Duration::days(31))
-                .to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+            i.data.nodes[1].expires_at = Timestamp::from_second(now() + 31 * 86400)
+                .unwrap()
+                .to_string();
             i.data.nodes[1].renewal_version = token();
             invalidate(&app, &mut i);
             assert!(i.telegram.queue.is_empty());
-            i.data.nodes[1].expires_at = (Utc::now() + chrono::Duration::days(1))
-                .to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+            i.data.nodes[1].expires_at = Timestamp::from_second(now() + 86400).unwrap().to_string();
             tick(&app, &mut i);
             tick(&app, &mut i);
             assert_eq!(i.telegram.queue.len(), 1);
@@ -924,7 +928,6 @@ mod queue_tests {
         drop(app);
         std::fs::remove_dir_all(dir).unwrap();
     }
-    use chrono::Utc;
 }
 
 pub fn queue_notice(app: &App, i: &mut Inner, message: &str, kind: &str) {

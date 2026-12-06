@@ -1,7 +1,7 @@
 use crate::{core::*, model::Auth};
-use chrono::DateTime;
 use data_encoding::BASE32_NOPAD;
 use hmac::{Hmac, KeyInit, Mac};
+use jiff::Timestamp;
 use serde::Deserialize;
 use serde_json::json;
 use sha1::Sha1;
@@ -56,7 +56,7 @@ pub fn verify_totp(secret: &str, code: &str, at: i64, last: i64) -> Option<i64> 
 }
 fn check_limit(i: &Inner, key: &str, limit: u32) -> ApiResult<()> {
     if let Some(a) = i.limits.sources.get(key) {
-        let remaining = a.until.timestamp() - now();
+        let remaining = a.until.as_second() - now();
         if remaining > 0 && a.count >= limit {
             let seconds = remaining.clamp(1, 900) as u16;
             return Err(ApiError::rate(
@@ -70,7 +70,7 @@ fn check_limit(i: &Inner, key: &str, limit: u32) -> ApiResult<()> {
 fn reserve(app: &App, i: &mut Inner, key: &str, limit: u32) -> ApiResult<()> {
     let t = now();
     check_limit(i, key, limit)?;
-    i.limits.sources.retain(|_, a| a.until.timestamp() > t);
+    i.limits.sources.retain(|_, a| a.until.as_second() > t);
     if i.limits.sources.len() >= 8192 && !i.limits.sources.contains_key(key) {
         return Err(ApiError::new(503, "服务繁忙"));
     }
@@ -80,7 +80,7 @@ fn reserve(app: &App, i: &mut Inner, key: &str, limit: u32) -> ApiResult<()> {
         .entry(key.into())
         .or_insert_with(|| Attempt {
             count: 0,
-            until: DateTime::from_timestamp(t + 900, 0).unwrap(),
+            until: Timestamp::from_second(t + 900).unwrap(),
         });
     a.count += 1;
     app.persist_limits(i)
@@ -612,9 +612,18 @@ mod tests {
     }
 
     #[test]
+    fn old_limit_timestamp_roundtrips_with_offset_and_nanoseconds() {
+        let old = r#"{"Count":3,"Until":"2026-12-06T18:05:07.123456789+08:00"}"#;
+        let a: crate::core::Attempt = serde_json::from_str(old).unwrap();
+        assert_eq!(
+            serde_json::to_value(a).unwrap(),
+            json!({"Count":3,"Until":"2026-12-06T10:05:07.123456789Z"})
+        );
+    }
+    #[test]
     fn legacy_site_counter_is_retired_but_source_window_survives_restart() {
         let f = AccountFixture::new();
-        let expiry = DateTime::from_timestamp(now() + 90, 0).unwrap();
+        let expiry = Timestamp::from_second(now() + 90).unwrap();
         let legacy = json!({"global":{"Count":24,"Until":expiry},"sources":{
             "192.0.2.5":{"Count":8,"Until":expiry}}});
         atomic_json(&f.app.0.dir.join("login-limits.json"), &legacy).unwrap();

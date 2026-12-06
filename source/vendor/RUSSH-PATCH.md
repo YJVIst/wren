@@ -16,3 +16,5 @@ The 0.11.6 controller updates rsa to 0.10.0, pkcs1 to 0.8.0 and ssh-key to 0.7.0
 Regression coverage: source/controller-rust/tests/ssh_liveness.rs.
 
 The crate archive omits a standalone license file. This repository supplies the standard Apache 2.0 text in russh/LICENSE and its third-party notices; original source copyright and license headers remain unchanged.
+
+The controller migration to Jiff updates russh-util to 0.66.0 and the vendored crate’s SFTP example dependency to russh-sftp 4.0.0. This removes chrono from the cross-target lockfile. Linux continues to use std::time::Instant.

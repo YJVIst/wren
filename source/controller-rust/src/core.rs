@@ -9,7 +9,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -144,7 +144,7 @@ pub fn constant(a: &str, b: &str) -> bool {
     a.as_bytes().ct_eq(b.as_bytes()).into()
 }
 pub fn now() -> i64 {
-    Utc::now().timestamp()
+    Timestamp::now().as_second()
 }
 pub fn valid_text(s: &str, max: usize) -> bool {
     !s.trim().is_empty() && s.chars().count() <= max && !s.chars().any(|c| c < ' ' || c == '\x7f')
@@ -344,7 +344,7 @@ pub struct Attempt {
     #[serde(rename = "Count")]
     pub count: u32,
     #[serde(rename = "Until")]
-    pub until: DateTime<Utc>,
+    pub until: Timestamp,
 }
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -621,7 +621,7 @@ impl App {
                 "ok"
             }
             .into(),
-            at: Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+            at: format!("{:.0}", Timestamp::now()),
             action: action.into(),
             subject: subject.into(),
         });
@@ -646,7 +646,7 @@ impl App {
         Ok(())
     }
     pub fn persist_limits(&self, i: &mut Inner) -> ApiResult<()> {
-        i.limits.sources.retain(|_, v| v.until.timestamp() >= now());
+        i.limits.sources.retain(|_, v| v.until.as_second() >= now());
         atomic_json(&self.0.dir.join("login-limits.json"), &i.limits)
             .map_err(|_| ApiError::new(503, "安全记录不可用"))
     }
@@ -772,22 +772,22 @@ impl Inner {
     pub fn request(&mut self, key: &str, limit: u32) -> ApiResult<()> {
         let t = now();
         if self.requests.len() > 4096 {
-            self.requests.retain(|_, v| v.until.timestamp() > t);
+            self.requests.retain(|_, v| v.until.as_second() > t);
         }
         if self.requests.len() > 8192 {
             return Err(ApiError::new(503, "服务繁忙"));
         }
         let a = self.requests.entry(key.into()).or_default();
-        if a.until.timestamp() <= t {
+        if a.until.as_second() <= t {
             *a = Attempt {
                 count: 0,
-                until: DateTime::from_timestamp(t + 60, 0).unwrap(),
+                until: Timestamp::from_second(t + 60).unwrap(),
             };
         }
         if a.count >= limit {
             return Err(ApiError::rate(
                 "请求过于频繁，请稍后重试",
-                (a.until.timestamp() - t).clamp(1, 60) as u16,
+                (a.until.as_second() - t).clamp(1, 60) as u16,
             ));
         }
         a.count += 1;

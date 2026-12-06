@@ -10,7 +10,7 @@
 
 ## RUSTSEC-2026-0543
 
-RustSec 将 chrono 0.4.45 列为停止维护。当前主控使用该库处理会话、日期与续费周期，后续迁移需要验证已有序列化时间、月底及闰年行为。[RustSec 公告](https://rustsec.org/advisories/RUSTSEC-2026-0543.html)
+该公告将 chrono 列为停止维护。开发版主控已迁移到 Jiff 1.1.0，保留 RFC 3339 时间记录、UTC+8 账期和月末续费锚点。russh-sftp 4.0.0 使用 Jiff，russh-util 0.66.0 移除了 WebAssembly 对 chrono 的依赖。主控和 Agent 的产品锁文件均已核对，本项告警已解除。[RustSec 公告](https://rustsec.org/advisories/RUSTSEC-2026-0543.html)
 
 ## 主要保护
 

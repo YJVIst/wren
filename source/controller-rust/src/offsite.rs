@@ -1,6 +1,6 @@
 use crate::{auth, core::*, operations};
-use chrono::Utc;
 use hmac::{Hmac, KeyInit, Mac};
+use jiff::Timestamp;
 use reqwest::{Client, Method, Url};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -207,7 +207,7 @@ impl Remote {
         let url = self.url(key);
         let mut request = self.client.request(method.clone(), url.clone());
         if self.config.kind == "s3" {
-            let date = Utc::now().format("%Y%m%dT%H%M%SZ").to_string();
+            let date = Timestamp::now().strftime("%Y%m%dT%H%M%SZ").to_string();
             let hash = hex::encode(Sha256::digest(&body));
             let host = format!(
                 "{}{}",

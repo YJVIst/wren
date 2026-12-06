@@ -202,7 +202,7 @@ pub fn api(app: &App, i: &mut Inner, c: &Context, body: &[u8]) -> ApiResult<ApiR
                 id.into(),
                 Entry {
                     revision: change.mutation,
-                    updated: chrono::Utc::now().timestamp_millis(),
+                    updated: jiff::Timestamp::now().as_millisecond(),
                     pinned,
                     deleted: None,
                     sealed,

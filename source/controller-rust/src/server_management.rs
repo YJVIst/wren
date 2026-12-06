@@ -1,6 +1,6 @@
 //! Private server inventory, observed connection health and durable bounded upgrade requests.
 use crate::{core::*, migration, model::*, nodes, operations};
-use chrono::DateTime;
+use jiff::Timestamp;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -63,19 +63,19 @@ pub fn list(i: &Inner) -> Vec<Value> {
     let mut disconnected = HashMap::new();
     let mut errors = HashMap::new();
     for e in i.audit.iter().rev() {
-        let Ok(at) = DateTime::parse_from_rfc3339(&e.at) else {
+        let Ok(at) = e.at.parse::<Timestamp>() else {
             continue;
         };
         if e.action == "agent_disconnected" {
             disconnected
                 .entry(e.subject.as_str())
-                .or_insert(at.timestamp());
+                .or_insert(at.as_second());
         } else if e.action == "agent_connection_error"
             && let Some((id, reason)) = e.subject.split_once(" · ")
         {
             errors
                 .entry(id)
-                .or_insert((at.timestamp(), error_label(reason)));
+                .or_insert((at.as_second(), error_label(reason)));
         }
     }
     let at = now();
@@ -386,9 +386,7 @@ mod tests {
                 ("agent_connection_error", "node-1 · credential-secret"),
             ] {
                 i.audit.push(Audit {
-                    at: chrono::DateTime::from_timestamp(at - 45, 0)
-                        .unwrap()
-                        .to_rfc3339(),
+                    at: Timestamp::from_second(at - 45).unwrap().to_string(),
                     action: action.into(),
                     subject: subject.into(),
                     ..Default::default()

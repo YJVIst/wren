@@ -1,5 +1,5 @@
 use crate::{core::*, model::*};
-use chrono::{DateTime, Datelike, Duration, Months, Utc};
+use jiff::{Timestamp, ToSpan};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -94,32 +94,34 @@ pub fn next_expiry(node: &Node) -> ApiResult<String> {
     if !cycle.valid() {
         return Err(ApiError::new(400, "续费周期不正确"));
     }
-    let current = DateTime::parse_from_rfc3339(&node.expires_at)
-        .map_err(|_| ApiError::new(400, "到期时间不正确"))?
-        .with_timezone(&crate::nodes::zone());
+    let zone = crate::nodes::zone();
+    let ts = node
+        .expires_at
+        .parse::<Timestamp>()
+        .map_err(|_| ApiError::new(400, "到期时间不正确"))?;
+    let current = zone.to_datetime(ts);
     let next = if cycle.unit == "months" {
         let anchor = if (1..=31).contains(&node.renewal_anchor_day) {
-            node.renewal_anchor_day
+            node.renewal_anchor_day as i8
         } else {
             current.day()
         };
-        let first = current
-            .with_day(1)
-            .and_then(|d| d.checked_add_months(Months::new(cycle.count)))
-            .ok_or_else(|| ApiError::new(400, "到期时间超出范围"))?;
-        (1..=anchor).rev().find_map(|day| first.with_day(day))
+        current
+            .checked_add(i64::from(cycle.count).months())
+            .and_then(|month| month.with().day(anchor.min(month.days_in_month())).build())
     } else {
-        current.checked_add_signed(Duration::days(i64::from(cycle.count)))
+        current.checked_add(i64::from(cycle.count).days())
     }
+    .ok()
     .filter(|d| (2000..=2199).contains(&d.year()))
+    .and_then(|d| zone.to_timestamp(d).ok())
     .ok_or_else(|| ApiError::new(400, "请在服务器设置中调整到期时间"))?;
-    Ok(next
-        .with_timezone(&Utc)
-        .to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
+    Ok(crate::nodes::expiry_utc(next, &node.expires_at))
 }
 pub fn date_anchor(value: &str) -> u32 {
-    DateTime::parse_from_rfc3339(value)
-        .map(|d| d.with_timezone(&crate::nodes::zone()).day())
+    value
+        .parse::<Timestamp>()
+        .map(|ts| crate::nodes::zone().to_datetime(ts).day() as u32)
         .unwrap_or(0)
 }
 pub fn summary(nodes: &[Node], at: i64) -> Value {
@@ -145,10 +147,10 @@ pub fn summary(nodes: &[Node], at: i64) -> Value {
         };
         let count = u64::from(n.renewal_cycle.count);
         entry.0 += (cost * factor + count / 2) / count;
-        if let Ok(d) = DateTime::parse_from_rfc3339(&n.expires_at) {
-            if d.timestamp() < at {
+        if let Ok(d) = n.expires_at.parse::<Timestamp>() {
+            if d.as_second() < at {
                 entry.2 += cost;
-            } else if d.timestamp() < at + 30 * 86400 {
+            } else if d.as_second() < at + 30 * 86400 {
                 entry.1 += cost;
             }
         }
@@ -245,9 +247,10 @@ mod tests {
         stopped.notify_renewal = false;
         let mut overdue = n.clone();
         overdue.expires_at = "2026-09-01T00:00:00Z".into();
-        let at = DateTime::parse_from_rfc3339("2026-10-01T00:00:00Z")
+        let at = "2026-10-01T00:00:00Z"
+            .parse::<Timestamp>()
             .unwrap()
-            .timestamp();
+            .as_second();
         let v = summary(&[n, other, unknown, stopped, overdue], at);
         assert_eq!(v["unpriced"], 1);
         assert_eq!(v["currencies"][0]["currency"], "CNY");
