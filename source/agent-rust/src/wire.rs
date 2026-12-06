@@ -87,6 +87,8 @@ pub struct Metrics {
     pub memory_used: u64,
     pub swap_total: u64,
     pub swap_used: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disk_activity: Option<f64>,
     pub volumes: Vec<Volume>,
     pub uptime: u64,
     pub country: String,

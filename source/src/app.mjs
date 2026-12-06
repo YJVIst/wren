@@ -37,7 +37,6 @@ function icon(name){const s=svgEl('svg',{viewBox:'0 0 24 24',fill:'none',stroke:
 function flag(code){const country=countryByCode.get(normalizedCountry(code));if(!country)return icon('globe');const image=el('img','country-flag');image.src=country.flag;image.alt=country.name+'国旗';image.width=30;image.height=20;image.decoding='async';return image;}
 const networkUI=createNetworkUI({el});
 const finite=value=>typeof value==='number'&&Number.isFinite(value);
-const hasSwap=node=>finite(node.swap?.total)&&node.swap.total>0;
 const percent=(used,total)=>finite(used)&&finite(total)&&total>0?Math.min(100,Math.max(0,used/total*100)):null;
 const display=value=>finite(value)?format.format(value):'—';
 const locationLabel=node=>node.country.endsWith(node.city)?node.country:node.country+' · '+node.city;
@@ -90,7 +89,7 @@ const nearViewport=new IntersectionObserver(entries=>{
   const view=cardViews.get(target.dataset.id);
   if(view?.card!==target)continue;
   if(isIntersecting){visibleCards.add(view);view.sampleAt=0;updateMetrics(view);}
-  else{visibleCards.delete(view);view.motion?.cancel();view.motion=null;}
+  else{visibleCards.delete(view);view.motion?.cancel();view.motion=null;view.diskGraph?.motion?.cancel();}
  }
 });
 function setText(element,value){if(element.textContent!==value)element.textContent=value;}
@@ -121,10 +120,17 @@ function buildMetrics(view){
   row.querySelector('.metric-meter').replaceWith(track);
   resources.push({row,bar,track,value:row.querySelector('.resource-value').firstChild,total:row.querySelector('.resource-total'),ratio:row.querySelector('.resource-caption span')});grid.append(row);
  }
- let swap;
- if(hasSwap(node)){const label=el('span','swap-label'),wrap=el('div','memory-swap');swap=el('span','swap-usage');label.append(icon('swap'),document.createTextNode('Swap'));wrap.append(label,swap);resources[0].row.classList.add('memory-resource');resources[0].row.append(wrap);}
+ const swapLabel=el('span','swap-label'),swapRow=el('div','memory-swap'),swap=el('span','swap-usage');
+ swapLabel.append(icon('swap'),document.createTextNode('Swap'));swapRow.append(swapLabel,swap);
+ resources[0].row.classList.add('memory-resource');resources[0].row.append(swapRow);
+ const activityRow=el('div','disk-activity'),reading=el('span','activity-reading');
+ activityRow.title='已挂载块设备中最高的磁盘忙碌时间占比';
+ const activityChart=el('div','disk-activity-chart live-chart'),activityStrip=el('div','chart-strip');
+ activityChart.append(activityStrip);activityRow.append(el('span','','磁盘活动'),activityChart,reading);
+ resources[1].row.append(activityRow);
+ const diskGraph={chart:activityChart,strip:activityStrip,reading};
  const net=networkUI.card(node);content.replaceChildren(cpu,grid,net);
- Object.assign(view,{number,value,temperature,steal,strip,chart,resources,swap,net});
+ Object.assign(view,{number,value,temperature,steal,strip,chart,resources,swap,diskGraph,net});
 }
 function plotHistory(view,samples,motion,at,defaultPeriod){
  const previous=view.history||[];
@@ -171,10 +177,16 @@ function updateMetrics(view){
  const oldDisks=painted?.disks;
  if(!oldDisks||oldDisks.length!==n.disks.length||n.disks.some((disk,i)=>disk.used!==oldDisks[i].used||disk.total!==oldDisks[i].total))
   patchResource(view.resources[1],diskTotal(n),n.online,motion?period:0);
- if(view.swap&&(!painted||painted.swap?.used!==n.swap.used||painted.swap?.total!==n.swap.total)){
-  setText(view.swap,n.online?display(n.swap.used)+' / '+display(n.swap.total)+' GiB':'暂无数据');
-  view.swap.classList.toggle('swap-warning',n.online&&percent(n.swap.used,n.swap.total)>=85);
+ if(!painted||painted.swap?.used!==n.swap?.used||painted.swap?.total!==n.swap?.total){
+  setText(view.swap,n.online&&n.swap?display(n.swap.used)+' / '+display(n.swap.total)+' GiB':'暂无数据');
+  view.swap.classList.toggle('swap-warning',n.online&&percent(n.swap?.used,n.swap?.total)>=85);
  }
+ const disk=view.diskGraph,samples=n.diskActivityHistory;
+ const available=n.online&&finite(samples?.at(-1));
+ setText(disk.reading,available?samples.at(-1).toFixed(1)+'%':'—');
+ disk.chart.hidden=!available;
+ if(available)plotHistory(disk,samples,motion,at,period);
+ else if(disk.history){disk.motion?.cancel();disk.motion=null;disk.history=null;}
  networkUI.updateCard(view.net,n);
  view.lastPainted=n;
 }
@@ -189,7 +201,7 @@ function patchResource(r,values,online,duration){
 }
 function sameCard(a,b){
  return a.id===b.id&&a.name===b.name&&a.group===b.group&&a.pinned===b.pinned&&a.country===b.country&&a.city===b.city&&
-  a.code===b.code&&a.online===b.online&&a.pending===b.pending&&a.cpuModel===b.cpuModel&&a.cores===b.cores&&hasSwap(a)===hasSwap(b);
+  a.code===b.code&&a.online===b.online&&a.pending===b.pending&&a.cpuModel===b.cpuModel&&a.cores===b.cores;
 }
 function stableListEntry(old,n){
  if(!old||!sameCard(old,n)||old.order!==n.order||old.arch!==n.arch)return false;
@@ -218,7 +230,7 @@ function adminRecords(){return admin?.isAdmin()?new Map(admin.getRecords().map(r
 let boardAdmin=false;
 function syncCards(list){
  const grid=$('#server-grid'),wanted=new Set(list.map(n=>n.id));
- for(const [id,v] of cardViews)if(!wanted.has(id)){nearViewport.unobserve(v.card);visibleCards.delete(v);v.motion?.cancel();v.card.remove();cardViews.delete(id);}
+ for(const [id,v] of cardViews)if(!wanted.has(id)){nearViewport.unobserve(v.card);visibleCards.delete(v);v.motion?.cancel();v.diskGraph?.motion?.cancel();v.card.remove();cardViews.delete(id);}
  grid.classList.toggle('many-nodes',list.length>8);
  const isAdmin=admin?.isAdmin();
  const records=adminRecords();boardAdmin=!!isAdmin;
@@ -228,7 +240,7 @@ function syncCards(list){
   let v=cardViews.get(n.id);
   if(!v||v.admin!==isAdmin||!sameCard(v.node,n)){
    const card=makeCard(n);
-   if(v){if(cursor===v.card)cursor=card;nearViewport.unobserve(v.card);visibleCards.delete(v);v.motion?.cancel();v.card.replaceWith(card);}
+   if(v){if(cursor===v.card)cursor=card;nearViewport.unobserve(v.card);visibleCards.delete(v);v.motion?.cancel();v.diskGraph?.motion?.cancel();v.card.replaceWith(card);}
    v={node:n,card,admin:isAdmin,environment:card.querySelector('.environment-value'),system:card.querySelector('.system-value'),latency:card.querySelector('.latency-badge'),uptime:card.querySelector('.uptime').lastChild,ip:card.querySelector('.admin-ip-row code')};cardViews.set(n.id,v);nearViewport.observe(card);
   }
   if(v.card!==cursor)grid.insertBefore(v.card,cursor);
@@ -375,7 +387,7 @@ function createDetail(node){
    stealGraph.motion?.cancel();stealGraph.motion=null;stealGraph.history=null;
   }
   memory.update('物理内存',n.memory,n.online);
-  const has=hasSwap(n);if(swap.item.hidden===has)swap.item.hidden=!has;if(has)swap.update('Swap',n.swap,n.online);
+  swap.update('Swap',n.swap,n.online);
   setText(count,n.disks.length+' 个卷 · 容量单位 GiB');
   while(rows.length>n.disks.length)rows.pop().item.remove();
   n.disks.forEach((disk,i)=>{
@@ -472,7 +484,7 @@ function restartPolling(){
  clearTimeout(pollTimer);
  const generation=++pollGeneration;
  admin.cancelBoardRead();
- for(const view of visibleCards){view.sampleAt=0;view.motion?.cancel();view.motion=null;}
+ for(const view of visibleCards){view.sampleAt=0;view.motion?.cancel();view.motion=null;view.diskGraph?.motion?.cancel();}
  if(!document.hidden)schedulePoll(generation,0);
 }
 document.addEventListener('visibilitychange',restartPolling);

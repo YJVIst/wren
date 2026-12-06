@@ -376,6 +376,7 @@ fn apply(i: &mut Inner, id: &str, m: Metrics) -> bool {
         }
     });
     n.public.set_cpu_steal(m.cpu_steal);
+    n.public.set_disk_activity(m.disk_activity);
     n.public.cores = m.cores as i64;
     n.public.arch = m.arch;
     n.public.system = m.system;
@@ -383,14 +384,10 @@ fn apply(i: &mut Inner, id: &str, m: Metrics) -> bool {
         used: Some(gib(m.memory_used)),
         total: gib(m.memory_total),
     };
-    n.public.swap = if m.swap_total > 0 {
-        Some(Resource {
-            used: Some(gib(m.swap_used)),
-            total: gib(m.swap_total),
-        })
-    } else {
-        None
-    };
+    n.public.swap = Some(Resource {
+        used: Some(gib(m.swap_used)),
+        total: gib(m.swap_total),
+    });
     n.public.disks = m
         .volumes
         .into_iter()

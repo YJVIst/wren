@@ -168,8 +168,7 @@ export function createTerminalMonitor({root, getRecord, connected, request, onVo
     uptime.textContent = '运行 ' + (n.uptime || '—');
     bar('cpu', n.cpu, 100, Number.isFinite(n.cpu) ? n.cpu.toFixed(1) + '%' : '—');
     bar('memory', Number.isFinite(n.memory?.used) ? n.memory.used * 1073741824 : null, n.memory?.total * 1073741824);
-    bars.swap.row.hidden = !(n.swap?.total > 0);
-    if (n.swap?.total > 0) bar('swap', n.swap.used * 1073741824, n.swap.total * 1073741824);
+    bar('swap', ready ? n.swap?.used * 1073741824 : null, n.swap?.total * 1073741824, ready && n.swap?.total === 0 ? '0 / 0 GiB' : undefined);
     const interfaces = n.networkAvailable && Array.isArray(n.network) ? n.network : [];
     const names = interfaces.map(i => i.name).join('\0');
     if (names !== previousNames) {

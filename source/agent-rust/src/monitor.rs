@@ -157,7 +157,50 @@ fn memory(raw: &str) -> Result<(u64, u64, u64, u64)> {
         swap - get("SwapFree").min(swap),
     ))
 }
-fn volumes() -> Vec<Volume> {
+struct DiskSample {
+    busy_ms: u64,
+    at: Instant,
+    inode: u64,
+}
+
+impl DiskSample {
+    fn read(dev: u64) -> Option<Self> {
+        let major = rustix::fs::major(dev);
+        let minor = rustix::fs::minor(dev);
+        let path = format!("/sys/dev/block/{major}:{minor}/stat");
+        let file = File::open(path).ok()?;
+        let inode = file.metadata().ok()?.ino();
+        let mut stat = String::new();
+        file.take(4096).read_to_string(&mut stat).ok()?;
+        Some(Self {
+            busy_ms: stat.split_whitespace().nth(9)?.parse().ok()?,
+            at: Instant::now(),
+            inode,
+        })
+    }
+
+    fn activity(&self, old: &Self) -> Option<f64> {
+        let elapsed = self.at.checked_duration_since(old.at)?.as_secs_f64();
+        if self.inode != old.inode || elapsed <= 0.0 {
+            return None;
+        }
+        let delta = self.busy_ms.checked_sub(old.busy_ms)?;
+        Some((delta as f64 / (elapsed * 10.0)).min(100.0))
+    }
+}
+
+fn busiest_activity(
+    previous: &HashMap<u64, DiskSample>,
+    current: &HashMap<u64, DiskSample>,
+) -> Option<f64> {
+    current
+        .iter()
+        .filter_map(|(dev, sample)| sample.activity(previous.get(dev)?))
+        .reduce(f64::max)
+}
+
+fn volumes(previous: &mut HashMap<u64, DiskSample>, measure: bool) -> (Vec<Volume>, Option<f64>) {
+    let mut current = HashMap::new();
     let mut mounts = vec!["/".to_string()];
     let mut out = Vec::new();
     let mut seen = HashSet::new();
@@ -201,6 +244,9 @@ fn volumes() -> Vec<Volume> {
         };
         let free = s.f_bfree.saturating_mul(size).min(total);
         seen.insert(info.dev());
+        if measure && let Some(sample) = DiskSample::read(info.dev()) {
+            current.insert(info.dev(), sample);
+        }
         out.push(Volume {
             name: if out.is_empty() {
                 "系统盘".into()
@@ -211,7 +257,9 @@ fn volumes() -> Vec<Volume> {
             used: total - free,
         });
     }
-    out
+    let busiest = busiest_activity(previous, &current);
+    *previous = current;
+    (out, busiest)
 }
 #[derive(Clone, Debug)]
 struct Counters {
@@ -317,6 +365,7 @@ fn rate(now: u64, old: u64, seconds: f64, same: bool) -> Option<f64> {
 pub struct Collector {
     previous: Option<CpuSnapshot>,
     network_previous: HashMap<String, NetSample>,
+    disk_previous: HashMap<u64, DiskSample>,
     model: String,
     virtualization: Option<String>,
 
@@ -349,6 +398,7 @@ impl Collector {
         Self {
             previous: CpuSnapshot::parse(&stat).ok(),
             network_previous: HashMap::new(),
+            disk_previous: HashMap::new(),
             model,
             virtualization: None,
 
@@ -445,6 +495,8 @@ impl Collector {
         } else {
             None
         };
+        let (volumes, disk_activity) =
+            volumes(&mut self.disk_previous, vm || virtualization == "physical");
         Ok(Metrics {
             boot_id: std::fs::read_to_string("/proc/sys/kernel/random/boot_id")
                 .unwrap_or_default()
@@ -466,7 +518,8 @@ impl Collector {
             memory_used,
             swap_total,
             swap_used,
-            volumes: volumes(),
+            volumes,
+            disk_activity,
             uptime,
             country: country.code.clone(),
             public_ip: country.addresses.unwrap_or_default().primary(),
@@ -686,5 +739,51 @@ VERSION_ID=13"
             assert_eq!(n.rx_rate, None);
             assert_eq!(n.tx_rate, None);
         }
+    }
+}
+
+#[cfg(test)]
+mod disk_activity_tests {
+    use super::{DiskSample, busiest_activity};
+    use std::collections::HashMap;
+    #[test]
+    fn uses_the_busiest_matched_device_only() {
+        let at = Instant::now();
+        let old = |inode| DiskSample {
+            at,
+            busy_ms: 0,
+            inode,
+        };
+        let next = |inode, busy_ms| DiskSample {
+            at: at + Duration::from_secs(1),
+            busy_ms,
+            inode,
+        };
+        let previous = HashMap::from([(1, old(12)), (2, old(22))]);
+        let current = HashMap::from([(1, next(12, 400)), (2, next(22, 700)), (3, next(32, 980))]);
+        assert_eq!(busiest_activity(&previous, &current), Some(70.0));
+        assert_eq!(busiest_activity(&HashMap::new(), &current), None);
+        assert_eq!(busiest_activity(&previous, &HashMap::new()), None);
+    }
+    use std::time::{Duration, Instant};
+    #[test]
+    fn measures_elapsed_busy_time_and_discards_counter_changes() {
+        let at = Instant::now();
+        let old = DiskSample {
+            busy_ms: 100,
+            at,
+            inode: 1,
+        };
+        let next = |busy_ms, inode| DiskSample {
+            busy_ms,
+            inode,
+            at: at + Duration::from_secs(2),
+        };
+        assert_eq!(next(100, 1).activity(&old), Some(0.0));
+        assert_eq!(next(600, 1).activity(&old), Some(25.0));
+        assert_eq!(next(2200, 1).activity(&old), Some(100.0));
+        assert_eq!(next(99, 1).activity(&old), None);
+        assert_eq!(next(600, 2).activity(&old), None);
+        assert_eq!(old.activity(&old), None);
     }
 }

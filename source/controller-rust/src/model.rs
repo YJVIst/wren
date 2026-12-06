@@ -84,6 +84,12 @@ pub struct PublicNode {
         deserialize_with = "null_default"
     )]
     pub steal_history: Vec<f64>,
+    #[serde(
+        rename = "diskActivityHistory",
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "null_default"
+    )]
+    pub disk_activity_history: Vec<f64>,
     #[serde(rename = "memory")]
     pub memory: Resource,
     #[serde(rename = "swap")]
@@ -116,12 +122,24 @@ impl PublicNode {
         }
     }
 
+    pub fn set_disk_activity(&mut self, value: Option<f64>) {
+        if let Some(value) = value.filter(|n| (0.0..=100.0).contains(n)) {
+            self.disk_activity_history
+                .push((value * 10.0).round() / 10.0);
+            let excess = self.disk_activity_history.len().saturating_sub(40);
+            self.disk_activity_history.drain(..excess);
+        } else {
+            self.disk_activity_history.clear();
+        }
+    }
+
     pub fn mark_offline(&mut self) {
         self.online = false;
         self.cpu_cores.clear();
         self.latency_ms = None;
         self.cpu_temperature_c = None;
         self.set_cpu_steal(None);
+        self.set_disk_activity(None);
     }
 }
 
@@ -457,6 +475,26 @@ impl Default for TelegramConfig {
 #[cfg(test)]
 mod live_metric_tests {
     use super::*;
+
+    #[test]
+    fn disk_history_keeps_zero_and_clears_gaps() {
+        let mut node: PublicNode = serde_json::from_str("{}").unwrap();
+        assert!(node.disk_activity_history.is_empty());
+        for i in 0..45 {
+            node.set_disk_activity(Some(i as f64));
+        }
+        assert_eq!(node.disk_activity_history.len(), 40);
+        assert_eq!(node.disk_activity_history[0], 5.0);
+        node.set_disk_activity(None);
+        assert!(node.disk_activity_history.is_empty());
+        node.set_disk_activity(Some(0.0));
+        assert_eq!(node.disk_activity_history, [0.0]);
+        node.set_disk_activity(Some(101.0));
+        assert!(node.disk_activity_history.is_empty());
+        node.set_disk_activity(Some(100.0));
+        node.mark_offline();
+        assert!(node.disk_activity_history.is_empty());
+    }
 
     #[test]
     fn old_nodes_and_missing_samples_do_not_gain_live_readings() {
