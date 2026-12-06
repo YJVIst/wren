@@ -2,9 +2,11 @@
 
 主控 0.11.6，Agent 0.2.4。应用源码禁止 unsafe；底层操作系统与密码库仍属于依赖信任边界。Rust 不能消除配置错误、权限滥用或所有逻辑漏洞。
 
-## RUSTSEC-2023-0071 / CVE-2023-49092
+## 已修复 · RUSTSEC-2023-0071 / CVE-2023-49092
 
-原主控锁定的 RSA 0.10.0-rc.18 受该公告影响。本版将 RSA 更新到上游修复版 0.10.0，并更新 ssh-key 和 PKCS#1。受管私钥仍使用 Ed25519，RSA-SHA2 主机公钥验证继续受支持。[RustSec 公告](https://rustsec.org/advisories/RUSTSEC-2023-0071.html)
+此漏洞会通过 RSA 私钥运算的耗时泄露密钥信息。RustSec 将 `rsa >= 0.10.0` 列为修复版本。Wren 主控从 0.11.6 起已将受影响的 `rsa 0.10.0-rc.18` 升级至 `0.10.0`。已核对生产发行版 `v0.11.25` 的主控锁文件，其中 `rsa` 为 `0.10.0`、`ssh-key` 为 `0.7.0-rc.12`、`pkcs1` 为 `0.8.0`。[RustSec 公告](https://rustsec.org/advisories/RUSTSEC-2023-0071.html)
+
+主控使用受管 Ed25519 私钥向被控服务器进行 SSH 身份认证。连接使用 RSA-SHA2 主机密钥的服务器时，主控使用对端公钥验证服务器签名。
 
 ## RUSTSEC-2026-0543
 
