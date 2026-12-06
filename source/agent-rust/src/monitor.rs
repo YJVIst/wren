@@ -86,18 +86,13 @@ impl CpuSnapshot {
         Ok(Self { total, cores })
     }
 
-    fn core_usage(
-        &self,
-        previous: Option<&Self>,
-        vm: bool,
-        kvm_steal_time: bool,
-    ) -> Vec<Option<f64>> {
+    fn core_usage(&self, previous: Option<&Self>, vm: bool) -> Vec<Option<f64>> {
         self.cores
             .iter()
             .enumerate()
             .map(|(id, &now)| {
                 let old = *previous?.cores.get(id)?;
-                cpu_interval(old, now?, vm, kvm_steal_time).0
+                cpu_interval(old, now?, vm).0
             })
             .collect()
     }
@@ -107,12 +102,7 @@ impl CpuSnapshot {
 fn parse_cpu(raw: &str) -> Result<Cpu> {
     CpuSnapshot::parse(raw).map(|s| s.total)
 }
-fn cpu_interval(
-    previous: Option<Cpu>,
-    now: Cpu,
-    vm: bool,
-    kvm_steal_time: bool,
-) -> (Option<f64>, Option<f64>) {
+fn cpu_interval(previous: Option<Cpu>, now: Cpu, vm: bool) -> (Option<f64>, Option<f64>) {
     let Some(old) = previous else {
         return (None, None);
     };
@@ -126,10 +116,10 @@ fn cpu_interval(
     else {
         return (None, None);
     };
-    // A zero boot counter is usable when KVM explicitly advertises steal accounting.
+    // A positive boot counter confirms that this guest has recorded steal time.
     let steal = now
         .steal
-        .filter(|v| vm && (kvm_steal_time || *v > 0))
+        .filter(|v| vm && *v > 0)
         .and_then(|v| v.checked_sub(old.steal?))
         .filter(|delta| *delta <= busy);
     let pct = |ticks: u64| (1000.0 * ticks as f64 / total as f64).round() / 10.0;
@@ -329,7 +319,7 @@ pub struct Collector {
     network_previous: HashMap<String, NetSample>,
     model: String,
     virtualization: Option<String>,
-    kvm_steal_time: bool,
+
     system: String,
 }
 impl Default for Collector {
@@ -361,7 +351,7 @@ impl Collector {
             network_previous: HashMap::new(),
             model,
             virtualization: None,
-            kvm_steal_time: crate::virtualization::kvm_steal_time(),
+
             system,
         }
     }
@@ -443,13 +433,8 @@ impl Collector {
             .virtualization
             .get_or_insert_with(crate::virtualization::detect);
         let vm = crate::wire::is_vm(virtualization);
-        let (usage, cpu_steal) = cpu_interval(
-            previous.as_ref().map(|p| p.total),
-            now.total,
-            vm,
-            self.kvm_steal_time,
-        );
-        let cpu_cores = now.core_usage(previous.as_ref(), vm, self.kvm_steal_time);
+        let (usage, cpu_steal) = cpu_interval(previous.as_ref().map(|p| p.total), now.total, vm);
+        let cpu_cores = now.core_usage(previous.as_ref(), vm);
         let cores = now.cores.iter().flatten().count().max(1);
         self.previous = Some(now);
         let cpu_temperature_c = if virtualization == "physical" {
@@ -553,42 +538,30 @@ mod tests {
         let base = parse_cpu("cpu 100 0 0 400 0 0 0 10").unwrap();
         let next = parse_cpu("cpu 120 0 0 470 0 0 0 20").unwrap();
         assert_eq!(
-            cpu_interval(Some(base), next, true, false),
+            cpu_interval(Some(base), next, true),
             (Some(20.0), Some(10.0))
         );
-        assert_eq!(cpu_interval(Some(base), next, false, false).1, None);
+        assert_eq!(cpu_interval(Some(base), next, false).1, None);
         let idle = parse_cpu("cpu 120 0 0 480 0 0 0 20").unwrap();
-        assert_eq!(
-            cpu_interval(Some(next), idle, true, false),
-            (Some(0.0), Some(0.0))
-        );
-        assert_eq!(cpu_interval(Some(next), base, true, false).1, None);
-        assert_eq!(cpu_interval(None, next, true, false).1, None);
+        assert_eq!(cpu_interval(Some(next), idle, true), (Some(0.0), Some(0.0)));
+        assert_eq!(cpu_interval(Some(next), base, true).1, None);
+        assert_eq!(cpu_interval(None, next, true).1, None);
         let legacy = parse_cpu("cpu 120 0 0 481").unwrap();
-        assert_eq!(cpu_interval(Some(base), legacy, true, false).1, None);
+        assert_eq!(cpu_interval(Some(base), legacy, true).1, None);
         let unsupported = parse_cpu("cpu 120 0 0 481 0 0 0 0").unwrap();
-        assert_eq!(cpu_interval(Some(legacy), unsupported, true, false).1, None);
+        assert_eq!(cpu_interval(Some(legacy), unsupported, true).1, None);
     }
     #[test]
-    fn zero_boot_counter_needs_two_valid_samples_and_advertised_support() {
-        let first = parse_cpu("cpu 10 0 10 80 0 0 0 0").unwrap();
-        let next = parse_cpu("cpu 20 0 10 90 0 0 0 0").unwrap();
-        let missing = parse_cpu("cpu 10 0 10 80").unwrap();
-        assert_eq!(
-            cpu_interval(Some(first), next, true, true),
-            (Some(50.0), Some(0.0))
-        );
-        assert_eq!(cpu_interval(Some(first), next, true, false).1, None);
-        assert_eq!(cpu_interval(Some(first), next, false, true).1, None);
-        assert_eq!(cpu_interval(None, next, true, true).1, None);
-        assert_eq!(cpu_interval(Some(missing), next, true, true).1, None);
-        assert_eq!(cpu_interval(Some(first), first, true, true).1, None);
-        assert_eq!(cpu_interval(Some(next), first, true, true).1, None);
-        let reset = Cpu {
-            steal: Some(1),
-            ..first
-        };
-        assert_eq!(cpu_interval(Some(reset), next, true, true).1, None);
+    fn zero_steal_is_reported_only_after_the_guest_has_recorded_wait() {
+        let start = parse_cpu("cpu 10 0 10 80 0 0 0 0").unwrap();
+        let idle = parse_cpu("cpu 20 0 10 90 0 0 0 0").unwrap();
+        let waited = parse_cpu("cpu 25 0 10 103 0 0 0 2").unwrap();
+        let quiet = parse_cpu("cpu 27 0 10 121 0 0 0 2").unwrap();
+        let reset = parse_cpu("cpu 28 0 10 145 0 0 0 1").unwrap();
+        assert_eq!(cpu_interval(Some(start), idle, true), (Some(50.0), None));
+        assert_eq!(cpu_interval(Some(idle), waited, true).1, Some(10.0));
+        assert_eq!(cpu_interval(Some(waited), quiet, true).1, Some(0.0));
+        assert_eq!(cpu_interval(Some(quiet), reset, true).1, None);
     }
     #[test]
     fn cloud_guests_use_kernel_steal_but_containers_ignore_host_counters() {
@@ -597,13 +570,13 @@ mod tests {
         let waited = parse_cpu("cpu 25 0 15 150 0 0 0 10").unwrap();
         for kind in ["amazon", "microsoft", "google", "xen"] {
             let vm = crate::wire::is_vm(kind);
-            assert_eq!(cpu_interval(Some(first), waited, vm, false).1, Some(10.0));
-            assert_eq!(cpu_interval(Some(first), zero, vm, false).1, None);
+            assert_eq!(cpu_interval(Some(first), waited, vm).1, Some(10.0));
+            assert_eq!(cpu_interval(Some(first), zero, vm).1, None);
         }
         for kind in ["lxc", "lxc-libvirt", "docker", "physical"] {
             let vm = crate::wire::is_vm(kind);
-            assert_eq!(cpu_interval(Some(first), waited, vm, true).1, None);
-            assert_eq!(cpu_interval(Some(first), zero, vm, true).1, None);
+            assert_eq!(cpu_interval(Some(first), waited, vm).1, None);
+            assert_eq!(cpu_interval(Some(first), zero, vm).1, None);
         }
     }
 
@@ -624,11 +597,11 @@ intr 1",
         )
         .unwrap();
         assert_eq!(
-            next.core_usage(Some(&first), true, true),
+            next.core_usage(Some(&first), true),
             vec![Some(0.0), None, Some(20.0), None]
         );
-        assert_eq!(next.core_usage(None, true, true), vec![None; 4]);
-        assert_eq!(first.core_usage(Some(&next), true, true), vec![None; 3]);
+        assert_eq!(next.core_usage(None, true), vec![None; 4]);
+        assert_eq!(first.core_usage(Some(&next), true), vec![None; 3]);
     }
     #[test]
     fn os_release_handles_missing_or_separate_versions() {
