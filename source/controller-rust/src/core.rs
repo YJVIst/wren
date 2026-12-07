@@ -273,6 +273,23 @@ pub struct Context {
     pub ip: String,
     pub remote: SocketAddr,
 }
+pub fn session_cookie<'a>(headers: &'a HeaderMap, origin: &str) -> &'a str {
+    let cookie = if origin.starts_with("http://") {
+        "vistart_probe_http"
+    } else {
+        COOKIE
+    };
+    headers
+        .get("Cookie")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| {
+            s.split(';')
+                .map(str::trim)
+                .find_map(|s| s.strip_prefix(&format!("{cookie}=")))
+        })
+        .filter(|v| v.len() == 64)
+        .unwrap_or("")
+}
 impl Context {
     pub fn new(
         method: &str,
@@ -281,22 +298,7 @@ impl Context {
         remote: SocketAddr,
         origin: &str,
     ) -> Self {
-        let cookie = if origin.starts_with("http://") {
-            "vistart_probe_http"
-        } else {
-            COOKIE
-        };
-        let sid = headers
-            .get("Cookie")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|s| {
-                s.split(';')
-                    .map(str::trim)
-                    .find_map(|s| s.strip_prefix(&format!("{cookie}=")))
-            })
-            .filter(|v| v.len() == 64)
-            .unwrap_or("")
-            .to_string();
+        let sid = session_cookie(&headers, origin).to_owned();
         let ip = if remote.ip().is_loopback() {
             headers
                 .get("X-Real-IP")

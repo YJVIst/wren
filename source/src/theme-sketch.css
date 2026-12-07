@@ -1,0 +1,13 @@
+html[data-appearance=sketch]{--bg:#f4f1e8;--text:#363d39;--muted:#58605a;--quiet:#656b62;--glass:#fcfbf5;--glass-strong:#fffef8;--inset:#eeeee433;--line:#69726545;--edge:#6b7569;--accent:#52634d;--accent-wash:#71816212;--track:#667b591a;--shadow:3px 4px 0 #69726528;--dialog:#fbfaf3;--chart:#72856b;--focus:#52634d}
+html[data-appearance=sketch][data-theme=dark]{--bg:#242a27;--text:#ebeade;--muted:#c3c9bd;--quiet:#afb8ad;--glass:#2c3430;--glass-strong:#343d36;--inset:#21292388;--line:#a6b29b55;--edge:#82927b;--accent:#c0ceac;--accent-wash:#c0ceac14;--track:#c0ceac20;--shadow:3px 4px 0 #0004;--dialog:#2c3430;--chart:#b0c59e;--focus:#c0ceac;--theme-button-color:#c0ceac;--theme-button-text:#283025}
+[data-appearance=sketch] .ambient{background-color:var(--bg);background-image:radial-gradient(#78806a20 .7px,transparent .7px);background-size:7px 7px}
+[data-appearance=sketch] .ambient>*{display:none}
+[data-appearance=sketch] .glass,[data-appearance=sketch] .server-card,[data-appearance=sketch] .brand-mark{backdrop-filter:none;-webkit-backdrop-filter:none;border:1.3px solid var(--edge);box-shadow:var(--shadow);border-radius:7px 12px 8px 13px/12px 8px 13px 7px;background:var(--glass)}
+[data-appearance=sketch] .server-card:before{display:none}
+[data-appearance=sketch] .server-card:hover{transform:translateY(-1px);box-shadow:4px 6px 0 #6972652e}
+[data-appearance=sketch] .server-card.is-offline{background:var(--glass);opacity:.84}
+[data-appearance=sketch] .card-footer{background:transparent;border-top:1px dashed var(--line)}
+[data-appearance=sketch] .meter{border-radius:3px}[data-appearance=sketch] .icon-button,[data-appearance=sketch] .secondary-button,[data-appearance=sketch] .primary-button{border-radius:6px 8px 5px 9px;border:1px solid var(--edge)}
+[data-appearance=sketch] .node-dialog:not(.terminal-dialog){border:1.4px solid var(--edge);border-radius:11px 17px 12px 9px;box-shadow:6px 7px 0 #151c1730;background:var(--dialog)}
+[data-appearance=sketch] h1{letter-spacing:.1px;font-weight:600}
+html[data-appearance=sketch]{--terminal-surface:var(--glass)}

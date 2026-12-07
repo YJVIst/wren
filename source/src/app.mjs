@@ -1,7 +1,6 @@
 import {historyPath,historyTransition} from './board-history.mjs';
 import {createPager} from './pagination.mjs';
 import {refreshAppearance} from './appearance.mjs';
-import {initAdmin} from './admin.mjs';
 import {countryByCode,normalizedCountry} from './countries.mjs';
 import {createNetworkUI} from './network.mjs';
 
@@ -237,16 +236,19 @@ function syncCards(list){
  const grid=$('#server-grid'),wanted=new Set(list.map(n=>n.id));
  for(const [id,v] of cardViews)if(!wanted.has(id)){nearViewport.unobserve(v.card);visibleCards.delete(v);v.motion?.cancel();v.diskGraph?.motion?.cancel();v.card.remove();cardViews.delete(id);}
  grid.classList.toggle('many-nodes',list.length>8);
- const isAdmin=admin?.isAdmin();
+ const isAdmin=!!admin?.isAdmin();
  const records=adminRecords();boardAdmin=!!isAdmin;
  let cursor=grid.firstElementChild;
- for(const n of list){
+ for(const [index,n] of list.entries()){
   const record=records?.get(n.id);
   let v=cardViews.get(n.id);
   if(!v||v.admin!==isAdmin||!sameCard(v.node,n)){
    const card=makeCard(n);
    if(v){if(cursor===v.card)cursor=card;nearViewport.unobserve(v.card);visibleCards.delete(v);v.motion?.cancel();v.diskGraph?.motion?.cancel();v.card.replaceWith(card);}
-   v={node:n,card,admin:isAdmin,environment:card.querySelector('.environment-value'),system:card.querySelector('.system-value'),latency:card.querySelector('.latency-badge'),uptime:card.querySelector('.uptime').lastChild,ip:card.querySelector('.admin-ip-row code')};cardViews.set(n.id,v);nearViewport.observe(card);
+   v={node:n,card,admin:isAdmin,environment:card.querySelector('.environment-value'),system:card.querySelector('.system-value'),latency:card.querySelector('.latency-badge'),uptime:card.querySelector('.uptime').lastChild,ip:card.querySelector('.admin-ip-row code')};cardViews.set(n.id,v);
+   // Paint the first two rows with their metrics before observing later updates.
+   if(index<6)updateMetrics(v);
+   nearViewport.observe(card);
   }
   if(v.card!==cursor)grid.insertBefore(v.card,cursor);
   cursor=v.card.nextElementSibling;
@@ -437,10 +439,11 @@ function updateFilterOptions(select,values,label,prefix){
  select.replaceChildren(new Option(label,'all'),...values.map(value=>new Option(value||'未分组',prefix+value)));
 }
 function applyData(list,site,preview,themeRevision){
+ $('#server-grid').removeAttribute('aria-busy');
  refreshAppearance(themeRevision);
  applySite(site);
  const oldById=list.some(n=>n.demo)?new Map(nodes.map(n=>[n.id,n])):null;
- let layoutUnchanged=nodes.length>0&&nodes.length===list.length&&boardAdmin===admin?.isAdmin();
+ let layoutUnchanged=nodes.length>0&&nodes.length===list.length&&boardAdmin===!!admin?.isAdmin();
  state.step++;
  nodes.splice(0,nodes.length,...list.map((n,index)=>{
   const c=countryByCode.get(normalizedCountry(n.code));if(c)n.country=c.name;
@@ -480,14 +483,76 @@ function applyData(list,site,preview,themeRevision){
   if(current)showDetail(current);else $('#node-dialog').close();
  }
 }
-admin=initAdmin({el,icon,flag,setData:applyData,setSite:applySite,onBoardOpen:render,onLogout:()=>{$('#node-dialog').close();$('#dialog-content').replaceChildren();nodes.splice(0);render();},onLoadError:(message,denied)=>{if(!denied&&nodes.length){setText($('.demo-label'),'重新连接中');return;}$('#node-dialog').close();$('#dialog-content').replaceChildren();nodes.splice(0);syncCards([]);$('#server-grid').hidden=true;$('#empty-state').hidden=false;$('#empty-description').textContent=message;$('.demo-label').textContent='连接中断';}});
-render();
+const hooks={el,icon,flag,setData:applyData,setSite:applySite,onBoardOpen:render,onLogout:()=>{$('#node-dialog').close();$('#dialog-content').replaceChildren();nodes.splice(0);render();},onLoadError:(message,denied)=>{$('#server-grid').removeAttribute('aria-busy');if(!denied&&nodes.length){setText($('.demo-label'),'重新连接中');return;}$('#node-dialog').close();$('#dialog-content').replaceChildren();nodes.splice(0);syncCards([]);$('#server-grid').hidden=true;$('#empty-state').hidden=false;$('#empty-description').textContent=message;$('.demo-label').textContent='连接中断';}};
+let session, sessionRead, adminLoad, publicRead, retryAt=0;
+function readSession(){
+ if(!sessionRead){
+  sessionRead=fetch('/api/session',{credentials:'same-origin',signal:AbortSignal.timeout(8000)})
+   .then(async response=>{if(!response.ok)throw Error('无法读取登录状态');return response.json();})
+   .finally(()=>{sessionRead=null;});
+ }
+ return sessionRead;
+}
+function loadAdmin(){
+ if(!adminLoad){
+  adminLoad=Promise.all([import('./admin.mjs'),loadAdminStyle()]).then(([module])=>{
+   publicRead?.abort();
+   admin=module.initAdmin(hooks,session);
+   return admin;
+  }).catch(error=>{adminLoad=null;throw error;});
+ }
+ return adminLoad;
+}
+function loadAdminStyle(){
+ const link=document.createElement('link');link.rel='stylesheet';link.href='./admin-style.css';
+ return new Promise((resolve,reject)=>{
+  link.onload=resolve;link.onerror=()=>{link.remove();reject(Error('管理样式加载失败'));};
+  document.head.append(link);
+ });
+}
+async function openEntry(){
+ try{
+  session??=await readSession();
+  const panel=await loadAdmin();
+  panel.openEntry();
+ }catch(error){hooks.onLoadError(error.message);}
+}
+$('#admin-entry').replaceChildren(icon('settings'));
+$('#admin-entry').addEventListener('click',openEntry);
+const restoreSession=$('#initial-board-request')?.getAttribute('href')!=='/api/public/nodes';
+async function refreshBoard(){
+ if(!session&&restoreSession){
+  try{session=await readSession();}catch(error){hooks.onLoadError(error.message);return;}
+ }
+ if(session?.authenticated&&!admin){
+  try{await loadAdmin();}catch(error){hooks.onLoadError(error.message);return;}
+ }
+ if(admin)return admin.refresh(true);
+ if(publicRead||Date.now()<retryAt)return;
+ const read=new AbortController();publicRead=read;
+ const timer=setTimeout(()=>read.abort('timeout'),8000);
+ try{
+  const response=await fetch('/api/public/nodes',{credentials:'same-origin',signal:read.signal,priority:$('#server-grid').hasAttribute('aria-busy')?'auto':'low'});
+  const data=await response.json();
+  if(read.signal.aborted||admin)return;
+  if(!response.ok){
+   if(response.status===429)retryAt=Date.now()+1000*Math.min(60,Math.max(1,Number(response.headers.get('Retry-After'))||60));
+   hooks.onLoadError(data.error||'读取监控数据失败',[401,403].includes(response.status));return;
+  }
+  applyData(data.nodes,data.site,data.preview,data.themeRevision);
+ }catch(error){
+  if(!admin&&(!read.signal.aborted||read.signal.reason==='timeout'))hooks.onLoadError('实时数据读取失败');
+ }finally{clearTimeout(timer);publicRead=null;}
+}
+if(new URLSearchParams(location.search).get('login')==='1'){
+ history.replaceState(null,'',location.pathname);void openEntry();
+}
 let pollTimer, pollGeneration=0;
 function schedulePoll(generation,delay){
  pollTimer=setTimeout(async()=>{
   if(generation!==pollGeneration||document.hidden)return;
   const start=performance.now();
-  await admin.refresh(true);
+  await refreshBoard();
   if(generation!==pollGeneration)return;
   const period=$('#main-content').hidden?4000:1000;
   schedulePoll(generation,Math.max(250,period-(performance.now()-start)));
@@ -496,10 +561,10 @@ function schedulePoll(generation,delay){
 function restartPolling(){
  clearTimeout(pollTimer);
  const generation=++pollGeneration;
- admin.cancelBoardRead();
+ publicRead?.abort();admin?.cancelBoardRead();
  for(const view of visibleCards){view.sampleAt=0;view.motion?.cancel();view.motion=null;view.diskGraph?.motion?.cancel();}
  if(!document.hidden)schedulePoll(generation,0);
 }
 document.addEventListener('visibilitychange',restartPolling);
 window.addEventListener('pageshow',event=>{if(event.persisted)restartPolling();});
-schedulePoll(pollGeneration,1000);
+schedulePoll(pollGeneration,0);

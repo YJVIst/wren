@@ -1,3 +1,18 @@
+const presetStyles={
+ clear:'./theme-clear.css',
+ sketch:'./theme-sketch.css',
+ anime:'./theme-anime.css',
+ seasons:'./theme-seasons.css'
+};
+let presetLink;
+function selectPreset(preset){
+ const url=presetStyles[preset];
+ if(!url){presetLink?.remove();presetLink=null;return;}
+ if(presetLink?.getAttribute('href')===url)return;
+ const link=document.createElement('link');link.rel='stylesheet';link.href=url;
+ link.onerror=()=>{if(link===presetLink){link.remove();presetLink=null;}};
+ style.before(link);presetLink?.remove();presetLink=link;
+}
 const presets=new Set(['default','clear','sketch','anime','seasons']);
 let epoch=0,saved=null,shown=null,inflight=null,previewing=false,urls={background:null,favicon:null},imageKeys={},brandOriginal=null;
 const root=document.documentElement;
@@ -51,6 +66,7 @@ function colors(){
 function apply(doc){
  if(!doc?.theme)return;endMotion();shown=doc;const t=doc.theme;
  root.dataset.themePackage=t.package?.id||'';root.dataset.appearance=presets.has(t.preset)?t.preset:'default';
+ selectPreset(root.dataset.appearance);
  sceneryFor(t.preset);
  const background=blobURL(['seasons'].includes(t.preset)?null:t.background,'background');root.classList.toggle('has-theme-background',!!background);
  layer.style.setProperty('--theme-image',background?'url("'+background+'")':'none');layer.style.setProperty('--theme-dim',String(Math.min(85,Math.max(0,t.backgroundDim??20))/100));layer.style.setProperty('--theme-blur',Math.min(24,Math.max(0,t.backgroundBlur??0))+'px');

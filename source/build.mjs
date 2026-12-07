@@ -14,14 +14,21 @@ const keys=await asset('terminal-keys',await readFile(root+'/src/terminal-keys.m
 const billing=await asset('billing',await readFile(root+'/src/billing.mjs'),'js');
 let seasonsSource=await readFile(root+'/src/seasons.mjs','utf8');
 const seasons=await asset('seasons',seasonsSource,'js');
-const appearance=await asset('appearance',(await readFile(root+'/src/appearance.mjs','utf8')).replace("'./seasons.mjs'",JSON.stringify(seasons)),'js');
+const {build,transform}=await import('./frontend-tools/node_modules/esbuild/lib/main.js');
+const anime=await asset('anime-sky',await readFile(root+'/src/anime-sky.svg'),'svg');
+let appearanceSource=(await readFile(root+'/src/appearance.mjs','utf8')).replace("'./seasons.mjs'",JSON.stringify(seasons));
+for(const preset of ['clear','sketch','anime','seasons']){
+ const file='theme-'+preset+'.css';
+ const css=(await readFile(root+'/src/'+file,'utf8')).replaceAll('__ANIME_BG__',anime);
+ const url=await compact('theme-'+preset,css,'css');
+ appearanceSource=appearanceSource.replace("'./"+file+"'",JSON.stringify(url));
+}
+const appearance=await asset('appearance',appearanceSource,'js');
 const terminalMonitor=await asset('terminal-monitor',await readFile(root+'/src/terminal-monitor.mjs'),'js');
 const terminalAppearance=await asset('terminal-appearance',await readFile(root+'/src/terminal-appearance.mjs'),'js');
 const themeDoc=await asset('theme-guide',await readFile(root+'/../docs/主题开发.md'),'md');
 const themeExample=await asset('theme-example',await readFile(root+'/../docs/themes/waterside.yuji-theme.json'),'json');
 const themes=await asset('themes',(await readFile(root+'/src/themes.mjs','utf8')).replace("'./appearance.mjs'",JSON.stringify(appearance)).replace('__THEME_DOC__',themeDoc).replace('__THEME_EXAMPLE__',themeExample),'js');
-const anime=await asset('anime-sky',await readFile(root+'/src/anime-sky.svg'),'svg');
-const {build}=await import('./frontend-tools/node_modules/esbuild/lib/main.js');
 async function bundle(entry){return (await build({entryPoints:[root+'/src/'+entry],bundle:true,write:false,format:'esm',platform:'browser',target:'es2022',minify:true,nodePaths:[root+'/frontend-tools/node_modules']})).outputFiles[0].contents;}
 const editor=await asset('editor',await bundle('editor.mjs'),'js');
 const transferWorker=await asset('transfer-worker',await bundle('transfer-worker.mjs'),'js');
@@ -38,7 +45,6 @@ let countrySource=await readFile(root+'/src/countries.mjs','utf8');
 const dataset=JSON.parse(await readFile(root+'/controller-rust/assets/countries.json','utf8'));
 for(const code of Object.keys(dataset)){const low=code.toLowerCase();const file=await asset('flag-'+low,await readFile(root+'/src/flags/'+low+'.svg'),'svg');countrySource=countrySource.replace(JSON.stringify('./flags/'+low+'.svg'),JSON.stringify(file));}
 const countries=await asset('countries',countrySource,'js');
-const network=await asset('network',await readFile(root+'/src/network.mjs'),'js');
 const renewals=await asset('renewals',(await readFile(root+'/src/renewals.mjs','utf8')).replace("'./billing.mjs'",JSON.stringify(billing)),'js');
 const offsite=await asset('offsite',await readFile(root+'/src/offsite.mjs'),'js');
 const inspector=await asset('inspector',await readFile(root+'/src/inspector.mjs'),'js');
@@ -51,11 +57,26 @@ const domainBindings=await asset('domains',await readFile(root+'/src/domain-bind
 const notebook=await asset('notebook',await readFile(root+'/src/notebook.mjs'),'js');
 const terminalStyle=await asset('terminal-style',(await readFile(root+'/frontend-tools/node_modules/@xterm/xterm/css/xterm.css','utf8'))+'\n'+(await readFile(root+'/src/terminal-workspace.css','utf8'))+'\n'+(await readFile(root+'/src/terminal-mobile.css','utf8')),'css');
 const admin=await asset('admin',(await readFile(root+'/src/admin.mjs','utf8')).replace("'./notebook.mjs'",JSON.stringify(notebook)).replace("'./domain-bindings.mjs'",JSON.stringify(domainBindings)).replace("'./server-management.mjs'",JSON.stringify(serverManagement)).replace("'./themes.mjs'",JSON.stringify(themes)).replace("'./appearance.mjs'",JSON.stringify(appearance)).replace("'./billing.mjs'",JSON.stringify(billing)).replace("'./operations.mjs'",JSON.stringify(operations)).replace("'./inspector.mjs'",JSON.stringify(inspector)).replace("'./terminal.mjs'",JSON.stringify(terminal)).replace("'./terminal-style.css'",JSON.stringify(terminalStyle)).replace("'./authenticator.mjs'",JSON.stringify(authenticator)).replace("'./countries.mjs'",JSON.stringify(countries)).replace("'./renewals.mjs'",JSON.stringify(renewals)),'js');
-const boardHistory=await asset('board-history',await readFile(root+'/src/board-history.mjs'),'js');
-const app=await asset('app',(await readFile(root+'/src/app.mjs','utf8')).replace("'./board-history.mjs'",JSON.stringify(boardHistory)).replace("'./pagination.mjs'",JSON.stringify(pagination)).replace("'./appearance.mjs'",JSON.stringify(appearance)).replace("'./admin.mjs'",JSON.stringify(admin)).replace("'./countries.mjs'",JSON.stringify(countries)).replace("'./network.mjs'",JSON.stringify(network)),'js');
-const style=await asset('style',(await readFile(root+'/src/style.css','utf8'))+'\n'+(await readFile(root+'/src/appearance.css','utf8')).replaceAll('__ANIME_BG__',anime)+'\n'+(await readFile(root+'/src/notebook.css','utf8')),'css');
-const html=(await readFile(root+'/src/index.html','utf8')).replace('__STYLE__',style).replace('__SCRIPT__',app);
-if(html.includes('__STYLE__')||html.includes('__SCRIPT__'))throw Error('Unresolved build placeholders');
+async function compact(name,source,loader){
+ const result=await transform(source,{loader,minify:true,target:'es2022',legalComments:'inline'});
+ return asset(name,result.code,loader);
+}
+const adminStyle=await compact('admin-style',(await readFile(root+'/src/admin.css','utf8')).replaceAll('__ANIME_BG__',anime)+'\n'+(await readFile(root+'/src/notebook.css','utf8')),'css');
+const boardSource=(await readFile(root+'/src/app.mjs','utf8'))
+ .replace("'./admin-style.css'",JSON.stringify(adminStyle))
+ .replace("'./appearance.mjs'",JSON.stringify(appearance))
+ .replace("'./admin.mjs'",JSON.stringify(admin))
+ .replace("'./countries.mjs'",JSON.stringify(countries));
+// Bundle board-only helpers locally. Appearance and country data stay shared with the admin UI.
+const boardBundle=await build({stdin:{contents:boardSource,resolveDir:root+'/src',sourcefile:'app.mjs'},
+ bundle:true,external:['/assets/*'],format:'esm',platform:'browser',target:'es2022',minify:true,write:false});
+const app=await asset('app',boardBundle.outputFiles[0].contents,'js');
+const boardCSS=await transform((await readFile(root+'/src/style.css','utf8'))+'\n'+(await readFile(root+'/src/appearance.css','utf8')),
+ {loader:'css',target:'es2022',minify:true});
+if(/<\/style/i.test(boardCSS.code))throw Error('Unexpected style closing tag in board stylesheet');
+const preloads=[app,appearance,countries].map(url=>`<link rel="modulepreload" href="${url}">`).join('\n ');
+const html=(await readFile(root+'/src/index.html','utf8')).replace('__PRELOADS__',preloads)
+ .replace('__BOARD_STYLE__',()=>boardCSS.code).replace('__SCRIPT__',app);
 await writeFile(stage+'/index.html',html);
 await cp(root+'/src/favicon.svg',stage+'/favicon.svg');
 // Publish immutable assets first; swap HTML only after all its dependencies exist.
@@ -65,4 +86,4 @@ await cp(stage+'/favicon.svg',root+'/public/favicon.svg');
 await cp(stage+'/index.html',root+'/public/.index.next.html');
 await rename(root+'/public/.index.next.html',root+'/public/index.html');
 await rm(stage,{recursive:true});
-console.log(JSON.stringify({htmlBytes:Buffer.byteLength(html),assets:[app,admin,style]},null,2));
+console.log(JSON.stringify({htmlBytes:Buffer.byteLength(html),boardCssBytes:Buffer.byteLength(boardCSS.code),assets:[app,admin]},null,2));

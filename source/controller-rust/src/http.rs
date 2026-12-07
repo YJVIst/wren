@@ -31,6 +31,7 @@ async fn api(
                 req.uri().path(),
                 req.method() == "HEAD",
                 &app.lock().data.site.name,
+                req.uri().path() == "/" && !session_cookie(req.headers(), &app.0.origin).is_empty(),
             )
         };
         return crate::web::secure(response);

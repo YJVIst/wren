@@ -9,10 +9,10 @@ import {createOperations} from './operations.mjs';
 import {authenticatorCanvas} from './authenticator.mjs';
 import {countries as allCountries} from './countries.mjs';
 import {createRenewalUI,formatExpiry,localExpiry} from './renewals.mjs';
-export function initAdmin(hooks){
+export function initAdmin(hooks,session){
  const {el,icon,flag}=hooks,$=s=>document.querySelector(s);
  let forgetRemoval=false;
- let auth={authenticated:false},csrf='',records=[],site={name:'Vistart Probe',public:true},activeTab='overview',adminOpen=false,removeId=null,terminalId=null,commands=[],toastTimer,loading=false;
+ let auth=session,csrf=session.csrf,records=[],site={name:'Vistart Probe',public:true},activeTab='overview',adminOpen=false,removeId=null,terminalId=null,commands=[],toastTimer,loading=false;
  const notebook=createNotebook({el,button,toast});
  const countries=Object.fromEntries([['OTHER','待识别'],...allCountries.map(c=>[c.code,c.name])]);
  const labels={login_captcha_changed:'修改登录图形验证码',enrollment_issued:'生成一次性接入命令',enrollment_claimed:'领取 Agent 接入配置',theme_updated:'修改站点主题',node_renewal_stopped:'停止服务器续费提醒',node_renewed:'确认服务器续费',file_read:'查看远程文件',file_saved:'保存远程文件',telegram_updated:'修改 Telegram 设置',telegram_test:'测试 Telegram 通知',telegram_sent:'Telegram 通知已发送',telegram_failed:'Telegram 通知发送失败',login:'管理员登录',login_failed:'登录验证失败',logout:'管理员退出',node_created:'添加服务器',node_updated:'更新服务器',node_deleted:'移除服务器',deploy_started:'开始部署',deploy_done:'部署完成',deploy_failed:'部署失败',ssh_host_trusted:'信任主机',ssh_host_replaced:'更新 SSH 主机指纹',terminal_opened:'连接 SSH',terminal_closed:'关闭 SSH',real_mode_enabled:'启用真实监控',command_created:'添加常用命令',command_updated:'修改常用命令',command_deleted:'移除常用命令',command_executed:'执行常用命令',site_updated:'修改面板设置',password_changed:'修改管理员密码',username_changed:'修改管理员用户名',mfa_enable:'启用二步验证',mfa_disable:'关闭二步验证',agent_connected:'Agent 上线',agent_disconnected:'Agent 离线',deploy_started:'开始部署 Agent',deploy_completed:'Agent 部署完成'};
@@ -157,7 +157,7 @@ export function initAdmin(hooks){
    if(e.status!==429&&loginDialog.open)await refreshCaptcha();
   }finally{signingIn=false;changeCaptcha.disabled=false;updateLoginForm();}
  });
- $('#admin-entry').addEventListener('click',()=>auth.authenticated?openAdmin():openLogin());$('#admin-badge').addEventListener('click',()=>openAdmin());$('.login-symbol').replaceChildren(icon('shield'));
+ $('#admin-badge').addEventListener('click',()=>openAdmin());$('.login-symbol').replaceChildren(icon('shield'));
  function button(label,cls,action,glyph){const b=el('button',cls);b.type='button';if(glyph)b.append(icon(glyph));b.append(document.createTextNode(label));b.addEventListener('click',action);return b;}
  function openAdmin(tab='overview'){if(!auth.authenticated){openLogin();return;}if(tab!==activeTab&&!notebook.leave())return;activeTab=tab;adminOpen=true;$('#main-content').hidden=true;$('#admin-view').hidden=false;renderAdmin();window.scrollTo({top:0});}
  function closeAdmin(){if(!notebook.leave())return;adminOpen=false;$('#admin-view').hidden=true;$('#main-content').hidden=false;hooks.onBoardOpen?.();window.scrollTo({top:0});}
@@ -452,6 +452,6 @@ export function initAdmin(hooks){
    if(note.textContent!==(r.notes||''))note.textContent=r.notes||'';note.hidden=!r.notes;
   };
  }
- authUI();api('/api/session').then(v=>{auth=v;csrf=v.csrf;authUI();if(new URLSearchParams(location.search).get('login')==='1'){history.replaceState(null,'',location.pathname);openLogin();}return refresh();}).catch(e=>hooks.onLoadError(e.message));
- return {decorateCard,decorateDetail,cancelBoardRead,isAdmin:()=>auth.authenticated,refresh,api,toast,getRecords:()=>records,openTerminal};
+ authUI();
+ return {openEntry:()=>auth.authenticated?openAdmin():openLogin(),decorateCard,decorateDetail,cancelBoardRead,isAdmin:()=>auth.authenticated,refresh,api,toast,getRecords:()=>records,openTerminal};
 }

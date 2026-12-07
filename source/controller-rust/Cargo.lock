@@ -3030,7 +3030,7 @@ dependencies = [
 
 [[package]]
 name = "vistart-probe-controller"
-version = "0.11.26"
+version = "0.11.27"
 dependencies = [
  "aes-gcm",
  "axum",

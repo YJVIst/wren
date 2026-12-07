@@ -48,9 +48,17 @@ pub fn host_matches(req: &Request<Body>, origin: &str) -> bool {
             )
         })
 }
-pub fn response(path: &str, head: bool, name: &str) -> Response {
+pub fn response(path: &str, head: bool, name: &str, has_session_cookie: bool) -> Response {
     if path == "/" {
-        let html = VIEW.replace("__SITE_NAME__", &escape(name));
+        // This hint only chooses the first request. Each API still checks the session itself.
+        let endpoint = if has_session_cookie {
+            "/api/session"
+        } else {
+            "/api/public/nodes"
+        };
+        let html = VIEW
+            .replace("__INITIAL_API__", endpoint)
+            .replace("__SITE_NAME__", &escape(name));
         let length = html.len();
         let mut response = (
             [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
@@ -111,7 +119,7 @@ mod tests {
     #[tokio::test]
     async fn head_keeps_the_representation_length_without_sending_the_body() {
         for path in ["/", ASSETS[0].0] {
-            let get = response(path, false, "羽迹 & probe");
+            let get = response(path, false, "羽迹 & probe", false);
             let expected = get.headers()[header::CONTENT_LENGTH].clone();
             let bytes = axum::body::to_bytes(get.into_body(), usize::MAX)
                 .await
@@ -120,7 +128,7 @@ mod tests {
                 expected.to_str().unwrap().parse::<usize>().unwrap(),
                 bytes.len()
             );
-            let head = response(path, true, "羽迹 & probe");
+            let head = response(path, true, "羽迹 & probe", false);
             assert_eq!(head.headers()[header::CONTENT_LENGTH], expected);
             assert!(
                 axum::body::to_bytes(head.into_body(), usize::MAX)
@@ -146,7 +154,7 @@ mod tests {
             "/source/Cargo.toml",
             "/install",
         ] {
-            assert_eq!(response(path, false, "probe").status(), 404);
+            assert_eq!(response(path, false, "probe", false).status(), 404);
         }
     }
 
