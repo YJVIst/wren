@@ -1,4 +1,5 @@
-import {historyPath,historyTransition} from './board-history.mjs';
+import {subscribeBoard} from './board-stream.mjs';
+import {alignChartTimeline,chartPlaybackDelayMs,chartWindowMs,historyPath,historyTransition,timedHistoryPath} from './board-history.mjs';
 import {createPager} from './pagination.mjs';
 import {refreshAppearance} from './appearance.mjs';
 import {countryByCode,normalizedCountry} from './countries.mjs';
@@ -68,7 +69,51 @@ function systemRow(node){
  row.append(el('span','','操作系统'),el('span','system-value',node.system||'待上报'));
  return row;
 }
-function makeCard(node){const article=el('article','server-card'+(node.online?'':' is-offline'));article.dataset.id=node.id;article.setAttribute('aria-labelledby','title-'+node.id);const heading=el('div','card-heading');const flagWrap=el('span','flag-wrap');flagWrap.append(flag(node.code));const identity=el('div','node-identity');const title=el('h2','node-title');title.id='title-'+node.id;title.append(openButton(node,'',node.name));identity.append(title,el('p','node-location',locationLabel(node)));if(node.group||node.pinned)identity.append(el('p','node-group',(node.pinned?'置顶 · ':'')+(node.group||'未分组')));const badges=el('div','node-badges');badges.append(statusBadge(node),el('span','latency-badge'));heading.append(flagWrap,identity,badges);const hardware=el('div','hardware-row');const model=el('span','cpu-model',node.cpuModel);model.title=node.cpuModel;hardware.append(icon('cpu'),model,el('span','core-count',coreCount(node)));const content=el('div','card-metrics');const footer=el('div','card-footer');const up=el('span','uptime');up.append(icon('clock'),document.createTextNode(node.online?'运行 '+node.uptime:(node.pending?'等待首次上报':'最后上报 '+node.lastSeenMinutes+' 分钟前')));const detail=openButton(node,'detail-link','详情');detail.append(icon('arrow'));footer.append(up,detail);article.append(heading,hardware,environmentRow(node),systemRow(node),content,footer);patchLatencyBadge(article.querySelector('.latency-badge'),node);admin?.decorateCard(article,node);return article;}
+function makeCard(node){
+ const article=el('article','server-card'+(node.online?'':' is-offline'));
+ article.dataset.id=node.id;article.setAttribute('aria-labelledby','title-'+node.id);
+ const heading=el('div','card-heading'),flagWrap=el('span','flag-wrap');
+ flagWrap.append(flag(node.code));
+ const identity=el('div','node-identity'),title=el('h2','node-title');
+ title.id='title-'+node.id;title.append(openButton(node,'',node.name));
+ identity.append(title,el('p','node-location',locationLabel(node)));
+ if(node.group||node.pinned)identity.append(el('p','node-group',(node.pinned?'置顶 · ':'')+(node.group||'未分组')));
+ const badges=el('div','node-badges');badges.append(statusBadge(node),el('span','latency-badge'));
+ heading.append(flagWrap,identity,badges);
+ const hardware=el('div','hardware-row'),model=el('span','cpu-model',node.cpuModel);
+ model.title=node.cpuModel;hardware.append(icon('cpu'),model,el('span','core-count',coreCount(node)));
+ const content=el('div','card-metrics'),footer=el('div','card-footer');
+ const up=el('span','uptime'),availability=el('span','report-rate');
+ const uptime=node.online?'运行 '+node.uptime:node.pending?'等待首次上报':'最后上报 '+node.lastSeenMinutes+' 分钟前';
+ up.append(icon('clock'),document.createTextNode(uptime));patchReportRate(availability,node);
+ footer.append(up,availability);article.append(heading,hardware,environmentRow(node),systemRow(node),content,footer);
+ patchLatencyBadge(article.querySelector('.latency-badge'),node);admin?.decorateCard(article,node);
+ article.addEventListener('click',event=>{
+  if(event.defaultPrevented||event.target.closest('button,a,select,option,input,textarea,label,[contenteditable]'))return;
+  const selection=window.getSelection();
+  if(selection&&!selection.isCollapsed&&article.contains(selection.anchorNode))return;
+  openDetail(node.id);
+ });
+ return article;
+}
+function reportPercent(stats){
+ if(!stats?.observedSeconds)return '—';
+ const online=stats.observedSeconds-stats.offlineSeconds;
+ if(online===0)return '0%';
+ if(stats.offlineSeconds===0)return '100%';
+ const rounded=(100*online/stats.observedSeconds).toFixed(2);
+ return rounded==='100.00'?'>99.99%':rounded==='0.00'?'<0.01%':Number(rounded)+'%';
+}
+function patchReportRate(element,node){
+ element.hidden=!!node.demo;
+ setText(element,'总在线率 '+reportPercent(node.reportAvailability));
+}
+function observedDuration(seconds){
+ if(seconds<60)return seconds+' 秒';
+ const hours=Math.floor(seconds/3600),minutes=Math.floor(seconds%3600/60);
+ if(hours>=24)return Math.floor(hours/24)+' 天 '+hours%24+' 小时 '+minutes+' 分钟';
+ return hours?hours+' 小时 '+minutes+' 分钟':minutes+' 分钟';
+}
 function latencyReading(node){return node?.online&&finite(node.latencyMs)&&node.latencyMs>=0?Math.round(node.latencyMs)+' ms':'—';}
 function patchLatencyBadge(badge,node){
  if(!badge)return;
@@ -139,19 +184,84 @@ function plotHistory(view,samples,motion,at,defaultPeriod){
  const next=historyTransition(previous,samples,motion&&elapsed<5500,remaining);
  animation?.cancel();view.motion=null;
  view.history=next.history;view.chartAt=at;
- if(!view.paths){
-  const svg=svgEl('svg',{viewBox:'0 0 112 42',preserveAspectRatio:'none','aria-hidden':'true'});
-  view.paths={fill:svgEl('path',{class:'spark-fill'}),line:svgEl('path',{class:'spark-line'})};
-  svg.append(view.paths.fill,view.paths.line);view.strip.append(svg);
- }
- const path=historyPath(next.points);
- view.paths.line.setAttribute('d',path.line);view.paths.fill.setAttribute('d',path.fill);
- view.chart.classList.toggle('warning',samples.at(-1)>=85);
+ drawHistory(view,historyPath(next.points),samples.at(-1));
  if(next.offset){
   view.duration=elapsed>=600?Math.min(4500,elapsed):defaultPeriod;
   view.offset=next.offset;
   view.motion=view.strip.animate([{transform:'translateX('+next.offset+'%)'},{transform:'translateX(0)'}],{duration:view.duration,easing:'linear'});
  }
+}
+function drawHistory(view,path,latest){
+ if(!view.paths){
+  const svg=svgEl('svg',{viewBox:'0 0 112 42',preserveAspectRatio:'none','aria-hidden':'true'});
+  view.paths={fill:svgEl('path',{class:'spark-fill'}),line:svgEl('path',{class:'spark-line'})};
+  view.plot=svgEl('g',{class:'chart-plot'});view.plot.append(view.paths.fill,view.paths.line);
+  svg.append(view.plot);view.strip.append(svg);
+ }
+ view.paths.line.setAttribute('d',path.line);view.paths.fill.setAttribute('d',path.fill);
+ view.chart.classList.toggle('warning',latest>=85);
+}
+// Estimate the offset from controller time to the browser's monotonic timeline.
+let chartOffset=null,latestBoardSample=null;
+let chartTimelines=new Map();
+function syncChartClock(list,now){
+ let latest=-Infinity;
+ for(const n of list){
+  const stamp=n.sampleTimeline?.at(-1)?.at;
+  if(n.online&&!n.demo&&Number.isFinite(stamp))latest=Math.max(latest,stamp);
+ }
+ if(!Number.isFinite(latest)||now===null)return;
+ if(chartOffset===null||latest>chartOffset+now+30000||latest<latestBoardSample-30000){
+  chartOffset=latest-now;chartTimelines=new Map();
+ }
+ // A new sample cannot be timestamped in the future, even if it came faster
+ // than the initial snapshot. Late packets keep their original time spacing.
+ chartOffset=Math.max(chartOffset,latest-now);
+ latestBoardSample=latest;
+ const active=new Set();
+ for(const n of list){
+  const timeline=n.sampleTimeline,last=timeline?.at(-1);
+  if(!n.online||n.demo||!last)continue;
+  active.add(n.id);
+  const cached=chartTimelines.get(n.id);
+  if(cached&&cached.sequence===n.sampleSequence&&cached.last===last.at)continue;
+  const previous=cached&&cached.last<last.at&&cached.sequence<n.sampleSequence?cached.points:[];
+  // Pace ordinary live reports from this node's own arrival clock. A second
+  // node may consistently arrive later despite sharing controller timestamps.
+  // Snapshots, gaps and catch-up batches retain their controller-time spacing.
+  const regular=previous.length&&cached.sequence+1===n.sampleSequence&&!last.gap&&
+   last.at-cached.last<=6000&&now-cached.received>=1000&&now-cached.received<=6000;
+  const offset=regular?last.at-now:chartOffset;
+  chartTimelines.set(n.id,{sequence:n.sampleSequence,last:last.at,received:now,
+   points:alignChartTimeline(timeline,previous,offset)});
+ }
+ for(const id of chartTimelines.keys())if(!active.has(id))chartTimelines.delete(id);
+}
+function plotSampleHistory(view,samples,node,visible,motion,at,period){
+ const timeline=chartTimelines.get(node.id)?.points??node.sampleTimeline,last=timeline?.at(-1);
+ if(node.demo||!last){plotHistory(view,samples,motion,at,period);return;}
+ const now=document.timeline.currentTime;
+ const moving=visible&&!document.hidden&&!reducedMotion.matches&&chartOffset!==null&&now!==null;
+ const same=view.sampleSequence===node.sampleSequence&&view.sampleTime===last.at;
+ const running=view.motion?.playState==='running';
+ const rebase=moving&&(!running||view.clock!==chartTimelines||now-view.started>=chartWindowMs);
+ if(same&&moving===view.moving&&!rebase)return;
+
+ if(!moving||rebase){
+  view.motion?.cancel();view.motion=null;
+  view.anchor=moving?now-chartPlaybackDelayMs:(last.displayAt??last.at);
+ }
+ view.strip.classList.add('timed-strip');
+ drawHistory(view,timedHistoryPath(samples,timeline,view.anchor),samples.at(-1));
+ if(rebase){
+  // Keep the clip fixed. When rebasing the path, keep the exact time under
+  // each pixel, including the first frame after returning to a visible chart.
+  view.motion=view.plot.animate([{transform:'translateX(0%)'},{transform:'translateX(-200%)'}],
+   {duration:2*chartWindowMs,easing:'linear',fill:'forwards'});
+  view.motion.startTime=now;
+  view.started=now;view.clock=chartTimelines;
+ }
+ view.moving=moving;view.sampleSequence=node.sampleSequence;view.sampleTime=last.at;
 }
 function updateMetrics(view){
  const n=view.node;
@@ -170,7 +280,7 @@ function updateMetrics(view){
   setText(view.number,n.online&&finite(n.cpu)?n.cpu.toFixed(1):'—');
   view.value.classList.toggle('warning',n.cpu>=85);
  }
- if(n.online)plotHistory(view,n.history,motion,at,period);
+ if(n.online)plotSampleHistory(view,n.history,n,visibleCards.has(view),motion,at,period);
  if(!painted||painted.memory?.used!==n.memory?.used||painted.memory?.total!==n.memory?.total)
   patchResource(view.resources[0],n.memory,n.online,motion?period:0);
  const oldDisks=painted?.disks;
@@ -182,16 +292,16 @@ function updateMetrics(view){
   view.swap.classList.toggle('swap-warning',ratio>=85);
   patchMeter(view.swapRow,ratio,'Swap 使用率',n.online&&n.swap?.total===0?'Swap 未启用':undefined);
  }
- updateDiskActivity(view.diskGraph,n,motion,at,period);
+ updateDiskActivity(view.diskGraph,n,motion,at,period,visibleCards.has(view));
  networkUI.updateCard(view.net,n);
  view.lastPainted=n;
 }
-function updateDiskActivity(graph,node,motion,at,period){
+function updateDiskActivity(graph,node,motion,at,period,visible=true){
  const samples=node.diskActivityHistory,available=node.online&&finite(samples?.at(-1));
  const reading=available?samples.at(-1).toFixed(1)+'%':'—';
  setText(graph.reading,reading);graph.chart.hidden=!available;
- if(available)plotHistory(graph,samples,motion,at,period);
- else if(graph.history){graph.motion?.cancel();graph.motion=null;graph.history=null;}
+ if(available)plotSampleHistory(graph,samples,node,visible,motion,at,period);
+ else if(graph.history||graph.sampleTime){graph.motion?.cancel();graph.motion=null;graph.history=null;graph.sampleTime=null;}
  return available;
 }
 function patchResource(r,values,online,duration){
@@ -221,6 +331,7 @@ function patchCard(view,n,record){
  }
  if(view.node===n)return;
  const old=view.node;view.node=n;
+ patchReportRate(view.availability,n);
  if(old.system!==n.system)setText(view.system,n.system||'待上报');
  if(old.virtualization!==n.virtualization)setText(view.environment,environmentLabel(n.virtualization));
  if(old.latencyMs!==n.latencyMs)patchLatencyBadge(view.latency,n);
@@ -245,7 +356,7 @@ function syncCards(list){
   if(!v||v.admin!==isAdmin||!sameCard(v.node,n)){
    const card=makeCard(n);
    if(v){if(cursor===v.card)cursor=card;nearViewport.unobserve(v.card);visibleCards.delete(v);v.motion?.cancel();v.diskGraph?.motion?.cancel();v.card.replaceWith(card);}
-   v={node:n,card,admin:isAdmin,environment:card.querySelector('.environment-value'),system:card.querySelector('.system-value'),latency:card.querySelector('.latency-badge'),uptime:card.querySelector('.uptime').lastChild,ip:card.querySelector('.admin-ip-row code')};cardViews.set(n.id,v);
+   v={node:n,card,admin:isAdmin,environment:card.querySelector('.environment-value'),system:card.querySelector('.system-value'),latency:card.querySelector('.latency-badge'),availability:card.querySelector('.report-rate'),uptime:card.querySelector('.uptime').lastChild,ip:card.querySelector('.admin-ip-row code')};cardViews.set(n.id,v);
    // Paint the first two rows with their metrics before observing later updates.
    if(index<6)updateMetrics(v);
    nearViewport.observe(card);
@@ -367,7 +478,15 @@ function createDetail(node){
  diskViewport.setAttribute('role','img');diskViewport.setAttribute('aria-label','最近两分钟磁盘活动率');
  diskViewport.append(diskStrip);diskChart.append(diskHeading,diskViewport,diskAxis);disks.append(diskChart);
  const network=networkUI.detail();
- root.replaceChildren(heading,hardware,chart,perCore.section,stealChart,notice,resources,disks,network.section);
+ const reporting=el('section','report-detail'),reportHeading=el('div','section-heading');
+ const percentage=el('span'),reportFields=[];
+ reportHeading.append(el('h3','','总在线率'),percentage);reporting.append(reportHeading);
+ const reportGrid=el('div','detail-hardware');
+ for(const label of ['累计在线','累计离线','断线次数','最近断线']){
+  const row=el('dl'),value=el('dd');row.append(el('dt','',label),value);reportGrid.append(row);reportFields.push(value);
+ }
+ reporting.append(reportGrid);
+ root.replaceChildren(heading,hardware,reporting,chart,perCore.section,stealChart,notice,resources,disks,network.section);
  const updateAdmin=admin?.decorateDetail(root,node);
  let previous;
  function update(n){
@@ -380,13 +499,19 @@ function createDetail(node){
   }
   const hardwareValues=[n.cpuModel,coreCount(n)+' · '+n.arch,n.system,environmentLabel(n.virtualization),latencyReading(n),n.online?n.uptime:'离线 · 等待上报'];
   fields.forEach((field,i)=>setText(field,hardwareValues[i]));
+  reporting.hidden=!!n.demo;
+  const stats=n.reportAvailability;
+  setText(percentage,reportPercent(stats));
+  const reportValues=stats?[observedDuration(stats.observedSeconds-stats.offlineSeconds),observedDuration(stats.offlineSeconds),stats.disconnects+' 次',stats.lastDisconnect?new Date(stats.lastDisconnect*1000).toLocaleString('zh-CN',{hour12:false}):'暂无记录']:['等待观测','—','—','—'];
+  reportFields.forEach((field,index)=>setText(field,reportValues[index]));
   patchCpuTemperature(temperature,n);
   if(n.online){
    const cpu=finite(n.cpu)?n.cpu.toFixed(1)+'%':'—';
    setText(reading,cpu+(n.demo?' · 演示趋势':' · 实时采样'));
    const label=(n.demo?'CPU 使用率演示曲线，当前 ':'CPU 使用率曲线，当前 ')+cpu;
    if(viewport.getAttribute('aria-label')!==label)viewport.setAttribute('aria-label',label);
-   plotHistory(graph,n.history,previous?.online&&!reducedMotion.matches,performance.now(),n.demo?1000:3000);
+   plotSampleHistory(graph,n.history,n,true,previous?.online&&!reducedMotion.matches,performance.now(),n.demo?1000:3000);
+   setText(axis.lastElementChild,graph.moving&&!n.demo?'约 3 秒前':'现在');
   }else{
    graph.motion?.cancel();graph.motion=null;graph.history=null;
    setText(notice,'最后一次上报于 '+n.lastSeenMinutes+' 分钟前。节点离线后暂停显示使用率，避免将过期数据作为当前状态。');
@@ -409,6 +534,7 @@ function createDetail(node){
    rows[i].update(disk.name,disk,n.online);
   });
   diskAxis.hidden=!updateDiskActivity(diskGraph,n,previous?.online&&!reducedMotion.matches,performance.now(),3000);
+  if(!diskAxis.hidden)setText(diskAxis.lastElementChild,diskGraph.moving&&!n.demo?'约 3 秒前':'现在');
   network.update(n);updateAdmin?.();previous=n;
  }
  return {id:node.id,update,destroy:()=>{graph.motion?.cancel();stealGraph.motion?.cancel();diskGraph.motion?.cancel();}};
@@ -418,9 +544,9 @@ function showDetail(node){
  detailView.update(node);
 }
 let dialogTrigger=null;
-function openDetail(id){const node=nodes.find(n=>n.id===id);if(!node)return;dialogTrigger={id,detail:document.activeElement?.classList.contains('detail-link')};state.dialogId=id;showDetail(node);$('#node-dialog').showModal();$('#dialog-close').focus();}
+function openDetail(id){const node=nodes.find(n=>n.id===id);if(!node)return;dialogTrigger=id;state.dialogId=id;showDetail(node);$('#node-dialog').showModal();$('#dialog-close').focus();}
 $('#dialog-close').addEventListener('click',()=>$('#node-dialog').close());
-$('#node-dialog').addEventListener('close',()=>{detailView?.destroy();detailView=null;state.dialogId=null;if(dialogTrigger){const card=Array.from(document.querySelectorAll('.server-card')).find(c=>c.dataset.id===dialogTrigger.id);card?.querySelector(dialogTrigger.detail?'.detail-link':'.node-title button')?.focus({preventScroll:true});dialogTrigger=null;}});
+$('#node-dialog').addEventListener('close',()=>{detailView?.destroy();detailView=null;state.dialogId=null;if(dialogTrigger){const card=Array.from(document.querySelectorAll('.server-card')).find(c=>c.dataset.id===dialogTrigger);card?.querySelector('.node-title button')?.focus({preventScroll:true});dialogTrigger=null;}});
 $('#node-dialog').addEventListener('keydown',event=>{if(event.key!=='Tab')return;const controls=Array.from(event.currentTarget.querySelectorAll('button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')).filter(e=>e.getClientRects().length>0);const first=controls[0],last=controls.at(-1);if(!first){event.preventDefault();event.currentTarget.focus();return;}if(controls.length===1||(event.shiftKey&&document.activeElement===first)||(!event.shiftKey&&document.activeElement===last)){event.preventDefault();(event.shiftKey?last:first).focus();}});
 $('#node-dialog').addEventListener('click',event=>{if(event.target!==$('#node-dialog'))return;const rect=event.target.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)event.target.close();});
 document.addEventListener('keydown',event=>{if(event.key==='/'&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!$('#node-dialog').open&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)){event.preventDefault();$('#search').focus();}});
@@ -439,6 +565,7 @@ function updateFilterOptions(select,values,label,prefix){
  select.replaceChildren(new Option(label,'all'),...values.map(value=>new Option(value||'未分组',prefix+value)));
 }
 function applyData(list,site,preview,themeRevision){
+ syncChartClock(list,document.timeline.currentTime);
  $('#server-grid').removeAttribute('aria-busy');
  refreshAppearance(themeRevision);
  applySite(site);
@@ -446,9 +573,10 @@ function applyData(list,site,preview,themeRevision){
  let layoutUnchanged=nodes.length>0&&nodes.length===list.length&&boardAdmin===!!admin?.isAdmin();
  state.step++;
  nodes.splice(0,nodes.length,...list.map((n,index)=>{
-  const c=countryByCode.get(normalizedCountry(n.code));if(c)n.country=c.name;
+  const c=countryByCode.get(normalizedCountry(n.code));if(c&&n.country!==c.name)n={...n,country:c.name};
   const old=oldById?.get(n.id);
   if(n.demo&&n.online&&old?.demo&&finite(n.cpu)){
+   n={...n};
    n.cpu=Math.round(Math.max(0,Math.min(100,n.cpu+Math.sin(state.step*.7+index)*2.1))*10)/10;
    n.history=[...old.history.slice(-39),n.cpu];
   }
@@ -483,7 +611,7 @@ function applyData(list,site,preview,themeRevision){
   if(current)showDetail(current);else $('#node-dialog').close();
  }
 }
-const hooks={el,icon,flag,setData:applyData,setSite:applySite,onBoardOpen:render,onLogout:()=>{$('#node-dialog').close();$('#dialog-content').replaceChildren();nodes.splice(0);render();},onLoadError:(message,denied)=>{$('#server-grid').removeAttribute('aria-busy');if(!denied&&nodes.length){setText($('.demo-label'),'重新连接中');return;}$('#node-dialog').close();$('#dialog-content').replaceChildren();nodes.splice(0);syncCards([]);$('#server-grid').hidden=true;$('#empty-state').hidden=false;$('#empty-description').textContent=message;$('.demo-label').textContent='连接中断';}};
+const hooks={el,icon,flag,reconnectBoard:restartBoard,setData:applyData,setSite:applySite,onBoardOpen:render,onLogout:()=>{restartBoard();$('#node-dialog').close();$('#dialog-content').replaceChildren();nodes.splice(0);render();},onLoadError:(message,denied)=>{$('#server-grid').removeAttribute('aria-busy');if(!denied&&nodes.length){setText($('.demo-label'),'重新连接中');return;}$('#node-dialog').close();$('#dialog-content').replaceChildren();nodes.splice(0);syncCards([]);$('#server-grid').hidden=true;$('#empty-state').hidden=false;$('#empty-description').textContent=message;$('.demo-label').textContent='连接中断';}};
 let session, sessionRead, adminLoad, publicRead, retryAt=0;
 function readSession(){
  if(!sessionRead){
@@ -519,7 +647,7 @@ async function openEntry(){
 }
 $('#admin-entry').replaceChildren(icon('settings'));
 $('#admin-entry').addEventListener('click',openEntry);
-const restoreSession=$('#initial-board-request')?.getAttribute('href')!=='/api/public/nodes';
+const restoreSession=!!$('#initial-board-session');
 async function refreshBoard(){
  if(!session&&restoreSession){
   try{session=await readSession();}catch(error){hooks.onLoadError(error.message);return;}
@@ -547,24 +675,54 @@ async function refreshBoard(){
 if(new URLSearchParams(location.search).get('login')==='1'){
  history.replaceState(null,'',location.pathname);void openEntry();
 }
-let pollTimer, pollGeneration=0;
-function schedulePoll(generation,delay){
- pollTimer=setTimeout(async()=>{
-  if(generation!==pollGeneration||document.hidden)return;
-  const start=performance.now();
-  await refreshBoard();
-  if(generation!==pollGeneration)return;
-  const period=$('#main-content').hidden?4000:1000;
-  schedulePoll(generation,Math.max(250,period-(performance.now()-start)));
- },delay);
-}
-function restartPolling(){
- clearTimeout(pollTimer);
- const generation=++pollGeneration;
+let feedGeneration=0,closeFeed,feedTimer,pageInactive=false;
+function stopBoard(){
+ feedGeneration++;clearTimeout(feedTimer);closeFeed?.();closeFeed=null;
  publicRead?.abort();admin?.cancelBoardRead();
- for(const view of visibleCards){view.sampleAt=0;view.motion?.cancel();view.motion=null;view.diskGraph?.motion?.cancel();}
- if(!document.hidden)schedulePoll(generation,0);
 }
-document.addEventListener('visibilitychange',restartPolling);
-window.addEventListener('pageshow',event=>{if(event.persisted)restartPolling();});
-schedulePoll(pollGeneration,0);
+function restartBoard(){
+ stopBoard();
+ if(document.hidden||pageInactive)return;
+ const generation=feedGeneration;
+ feedTimer=setTimeout(()=>connectBoard(generation),0);
+}
+async function connectBoard(generation){
+ const current=()=>generation===feedGeneration&&!document.hidden&&!pageInactive;
+ async function fallback(){
+  if(!current())return;
+  // Poll temporarily for older controllers and proxies that buffer streams.
+  for(let i=0;i<5&&current();i++){
+   await refreshBoard();
+   if(!current())return;
+   if(i<4)await new Promise(resolve=>setTimeout(resolve,3000));
+  }
+  if(current())feedTimer=setTimeout(()=>connectBoard(generation),3000);
+ }
+ try{
+  if(!session&&restoreSession)session=await readSession();
+  if(session?.authenticated&&!admin)await loadAdmin();
+  if(!current())return;
+  const privileged=!!admin?.isAdmin();
+  closeFeed=subscribeBoard(privileged,{
+   onData:data=>{
+    if(!current()||privileged!==!!admin?.isAdmin())return;
+    if(admin)admin.receiveBoard(data,privileged);
+    else applyData(data.nodes,data.site,data.preview,data.themeRevision);
+   },
+   onDenied:({status,error})=>{
+    if(!current())return;
+    if(status===401&&privileged){admin.expireSession();return;}
+    hooks.onLoadError(error,status===401||status===403);void fallback();
+   },
+   onFailure:()=>{if(current()){hooks.onLoadError('实时推送已中断，正在重新连接');void fallback();}}
+  });
+ }catch(error){if(current()){hooks.onLoadError(error.message);void fallback();}}
+}
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){chartOffset=null;latestBoardSample=null;chartTimelines=new Map();}
+ for(const view of visibleCards){view.sampleAt=0;view.motion?.cancel();view.motion=null;view.diskGraph?.motion?.cancel();}
+ restartBoard();
+});
+window.addEventListener('pagehide',()=>{pageInactive=true;stopBoard();});
+window.addEventListener('pageshow',event=>{if(event.persisted){pageInactive=false;restartBoard();}});
+restartBoard();

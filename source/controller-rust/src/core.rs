@@ -382,6 +382,8 @@ pub struct Shared {
     pub http: reqwest::Client,
 }
 pub struct Inner {
+    pub board_feeds: [crate::board_stream::Feed; 4],
+    pub board_clients: HashMap<String, usize>,
     pub notebook: crate::notebook::Book,
     pub theme_cache: Option<(String, std::sync::Arc<[u8]>)>,
     pub auth: Auth,
@@ -448,6 +450,7 @@ impl App {
                 n.public.mark_offline();
             }
         }
+        crate::availability::load(&dir, &mut data.nodes);
         let notebook = crate::notebook::load(&dir)?;
         let path = dir.join("app.key");
         let master = if path.exists() {
@@ -503,6 +506,8 @@ impl App {
         let mut ops = crate::operations::load(&dir)?;
         crate::operations::prune_removed_nodes(&mut ops, &data.nodes);
         let inner = Inner {
+            board_feeds: Default::default(),
+            board_clients: HashMap::new(),
             notebook,
             theme_cache: None,
             cache: None,
@@ -821,7 +826,7 @@ impl Inner {
             } else {
                 0
             };
-            if n.last_seen == 0 || t - n.last_seen > 15 {
+            if n.last_seen == 0 || t - n.last_seen > crate::availability::REPORT_TIMEOUT {
                 n.public.mark_offline();
             }
             if n.latency_at == 0 || t - n.latency_at > 15 {

@@ -352,7 +352,10 @@ fn apply(i: &mut Inner, id: &str, m: Metrics) -> bool {
     let gib = |v: u64| v as f64 / (1024.0 * 1024.0 * 1024.0);
     n.public.network_available = m.network_available;
     n.public.network = m.network;
-    n.last_seen = now();
+    let stamp = jiff::Timestamp::now();
+    n.last_seen = stamp.as_second();
+    n.public.stamp_report(stamp.as_millisecond());
+    n.report_history.report(n.last_seen);
     n.agent_version = m.version;
     if n.deploy_state == "enrolling" {
         n.deploy_state = "done".into();
@@ -402,10 +405,7 @@ fn apply(i: &mut Inner, id: &str, m: Metrics) -> bool {
         m.uptime / 86400,
         m.uptime % 86400 / 3600
     ));
-    n.public.history.push(m.cpu);
-    if n.public.history.len() > 40 {
-        n.public.history.drain(..n.public.history.len() - 40);
-    }
+    n.public.push_cpu_history(m.cpu);
     n.public.last_seen_minutes = 0;
     if n.country_auto && !m.country.is_empty() {
         n.public.code = country_code(&m.country);
@@ -593,7 +593,7 @@ async fn agent_loop(
         stop.cancel();
     });
     let result=async{let(mut sequence,mut frames,mut traffic)=(0u64,0usize,0usize);let mut window=Instant::now();let mut last=Instant::now();let mut rate_time=last;let mut credits=4.0f64;let mut ping:Option<(String,Instant)>=None;
- loop{let next=tokio::select!{_=link.stop.cancelled()=>return Ok::<(),&'static str>(()),_=tokio::time::sleep_until((last+Duration::from_secs(15)).into())=>return Err("metrics timeout"),v=reader.next()=>v};let raw=match next{Some(Ok(WS::Text(s)))=>s,Some(Ok(WS::Ping(b)))=>{link.output.try_control(WS::Pong(b)).map_err(|_|"control writer unavailable")?;continue},Some(Ok(WS::Pong(_)))=>continue,_=>return Err("agent connection closed")};let m=Message::parse(raw.as_bytes())?;let t=Instant::now();if t.duration_since(window)>=Duration::from_secs(1){window=t;frames=0;traffic=0}frames+=1;let bytes=m.bytes()?;traffic=traffic.saturating_add(bytes.len());if frames>2000||traffic>8*1024*1024{return Err("agent traffic limit")}
+ loop{let next=tokio::select!{_=link.stop.cancelled()=>return Ok::<(),&'static str>(()),_=tokio::time::sleep_until((last+Duration::from_secs(crate::availability::REPORT_TIMEOUT as u64)).into())=>return Err("metrics timeout"),v=reader.next()=>v};let raw=match next{Some(Ok(WS::Text(s)))=>s,Some(Ok(WS::Ping(b)))=>{link.output.try_control(WS::Pong(b)).map_err(|_|"control writer unavailable")?;continue},Some(Ok(WS::Pong(_)))=>continue,_=>return Err("agent connection closed")};let m=Message::parse(raw.as_bytes())?;let t=Instant::now();if t.duration_since(window)>=Duration::from_secs(1){window=t;frames=0;traffic=0}frames+=1;let bytes=m.bytes()?;traffic=traffic.saturating_add(bytes.len());if frames>2000||traffic>8*1024*1024{return Err("agent traffic limit")}
  match m.kind.as_str(){"metrics"=>{let metrics=m.metrics.ok_or("metrics missing")?;credits=(credits+t.duration_since(rate_time).as_secs_f64()*4.0).min(4.0);rate_time=t;if m.sequence<=sequence||credits<1.0||!valid_metrics(&metrics){return Err("invalid metrics")};credits-=1.0;sequence=m.sequence;let latency=metrics.latency_probe;{let mut i=app.lock();if !apply(&mut i,&id,metrics){return Err("node removed")}
 }last=t;let mut ack=Message::new("ack","");ack.sequence=sequence;send(&link.output,ack).await?;if latency&&ping.as_ref().is_none_or(|(_,at)|at.elapsed()>Duration::from_secs(10)){let nonce=token()[..32].to_string();send(&link.output,Message::new("ping",&nonce)).await?;ping=Some((nonce,Instant::now()));}},"pong"=>{if let Some(ms)=latency_reply(&mut ping,&m.session,Instant::now()){let mut i=app.lock();if let Some(n)=i.data.nodes.iter_mut().find(|n|n.public.id==id){n.public.latency_ms=Some(ms);n.latency_at=now();}}},"ssh_ready"=>{let mut all=link.tunnels.lock().unwrap();if let Some(slot)=all.get_mut(&m.session)&& let Some(ready)=slot.ready.take(){let _=ready.send(m.error.is_empty());}},"ssh_ack"=>{if let Some(slot)=link.tunnels.lock().unwrap().get(&m.session)&& slot.credits.available_permits()<WINDOW{slot.credits.add_permits(1);}},"ssh_data"=>{if let Some(slot)=link.tunnels.lock().unwrap().get(&m.session)&& slot.input.try_send(bytes).is_err(){slot.stop.cancel();}},"ssh_close"=>{if let Some(slot)=link.tunnels.lock().unwrap().get(&m.session){slot.stop.cancel();}},_=>return Err("unsupported agent message")}
  }}.await;
@@ -605,6 +605,9 @@ async fn agent_loop(
     if i.agents.get(&id).is_some_and(|a| Arc::ptr_eq(a, &link)) {
         i.agents.remove(&id);
         if let Some(n) = i.data.nodes.iter_mut().find(|n| n.public.id == id) {
+            if !app.0.stop.is_cancelled() {
+                n.report_history.disconnect(now());
+            }
             n.public.mark_offline();
         }
         if let Some(reason) = disconnect_reason {

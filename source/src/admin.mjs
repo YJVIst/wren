@@ -43,7 +43,7 @@ export function initAdmin(hooks,session){
    }
    if(changesSession&&typeof data.csrf==='string'){auth=data;csrf=data.csrf;authUI();}
    return data;
-  }finally{if(release){sessionGate=null;release();}}
+  }finally{if(release){sessionGate=null;release();hooks.reconnectBoard();}}
  }
 
  function closeDialog(id){const d=$(id);if(d?.open)d.close();}
@@ -57,6 +57,25 @@ export function initAdmin(hooks,session){
  }
  let boardRead=null,boardRetryUntil=0;
  function cancelBoardRead(){boardRead?.abort();}
+ let lastAdminPaint=-Infinity;
+ function presentBoard(result,asAdmin,background,updateSite){
+   if(updateSite)site=result.site;
+   records=asAdmin?result.nodes.map(row=>withCurrentIP(result.checkedAt&&row.health?
+    {...row,health:{...row.health,checkedAt:result.checkedAt}}:row)):[];
+   const publicNodes=asAdmin?records.map(n=>({...n.public,demo:n.demo})):result.nodes;
+   hooks.setData(publicNodes,site,result.preview,result.themeRevision);
+   renewalUI.update(records);
+   if(asAdmin)void operations.pollVersions();
+   if(adminOpen&&!draggingNode&&(!background||performance.now()-lastAdminPaint>=4000)){
+    lastAdminPaint=performance.now();
+    if(background&&activeTab==='servers')serverUI.update();
+    else if(!background||activeTab==='overview')renderAdmin();
+    if(activeTab==='versions')operations.update();
+   }
+ }
+ function receiveBoard(result,asAdmin){
+  if(!sessionGate&&!loading&&asAdmin===!!auth.authenticated)presentBoard(result,asAdmin,true,true);
+ }
  async function refresh(background=false){
   if(background&&Date.now()<boardRetryUntil)return;
   if(loading){if(!background)refreshQueued=true;return;}
@@ -72,17 +91,7 @@ export function initAdmin(hooks,session){
    if(timedOut)throw Error('实时数据读取超时');
    if(read.signal.aborted||epoch!==sessionEpoch)return;
    boardRetryUntil=0;
-   if(siteVersion===siteEpoch)site=result.site;
-   records=asAdmin?result.nodes.map(withCurrentIP):[];
-   const publicNodes=asAdmin?records.map(n=>({...n.public,demo:n.demo})):result.nodes;
-   hooks.setData(publicNodes,site,result.preview,result.themeRevision);
-   renewalUI.update(records);
-   if(asAdmin)void operations.pollVersions();
-   if(adminOpen&&!draggingNode){
-    if(background&&activeTab==='servers')serverUI.update();
-    else if(!background||activeTab==='overview')renderAdmin();
-    if(activeTab==='versions')operations.update();
-   }
+   presentBoard(result,asAdmin,background,siteVersion===siteEpoch);
   }catch(error){
    if(error.staleSession||(read.signal.aborted&&!timedOut))return;
    if(error.status===429)boardRetryUntil=Date.now()+1000*error.retryAfter;
@@ -91,7 +100,7 @@ export function initAdmin(hooks,session){
    if(!background&&!denied)toast(error.message,true);
   }finally{
    clearTimeout(timeout);boardRead=null;loading=false;
-   if(refreshQueued){refreshQueued=false;void refresh();}
+   if(refreshQueued){refreshQueued=false;void refresh();}else if(!background){hooks.reconnectBoard();}
   }
  }
  const loginDialog=$('#login-dialog'), loginForm=$('#login-form'), loginError=$('#login-error');
@@ -453,5 +462,5 @@ export function initAdmin(hooks,session){
   };
  }
  authUI();
- return {openEntry:()=>auth.authenticated?openAdmin():openLogin(),decorateCard,decorateDetail,cancelBoardRead,isAdmin:()=>auth.authenticated,refresh,api,toast,getRecords:()=>records,openTerminal};
+ return {openEntry:()=>auth.authenticated?openAdmin():openLogin(),decorateCard,decorateDetail,cancelBoardRead,receiveBoard,expireSession:loseAuth,isAdmin:()=>auth.authenticated,refresh,api,toast,getRecords:()=>records,openTerminal};
 }

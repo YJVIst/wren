@@ -51,13 +51,13 @@ pub fn host_matches(req: &Request<Body>, origin: &str) -> bool {
 pub fn response(path: &str, head: bool, name: &str, has_session_cookie: bool) -> Response {
     if path == "/" {
         // This hint only chooses the first request. Each API still checks the session itself.
-        let endpoint = if has_session_cookie {
-            "/api/session"
+        let preload = if has_session_cookie {
+            r#"<link id="initial-board-session" rel="preload" as="fetch" crossorigin href="/api/session">"#
         } else {
-            "/api/public/nodes"
+            ""
         };
         let html = VIEW
-            .replace("__INITIAL_API__", endpoint)
+            .replace("__BOARD_BOOTSTRAP__", preload)
             .replace("__SITE_NAME__", &escape(name));
         let length = html.len();
         let mut response = (

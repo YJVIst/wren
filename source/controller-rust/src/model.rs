@@ -30,9 +30,26 @@ pub struct Disk {
     pub total: f64,
 }
 
+#[derive(Clone, Serialize, Deserialize)]
+pub struct SampleStamp {
+    pub at: i64,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub gap: bool,
+}
+
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PublicNode {
+    #[serde(
+        rename = "sampleTimeline",
+        default,
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub sample_timeline: Vec<SampleStamp>,
+    #[serde(rename = "sampleSequence", default)]
+    pub sample_sequence: u64,
+    #[serde(rename = "reportAvailability", skip_serializing_if = "Option::is_none")]
+    pub report_availability: Option<crate::availability::Summary>,
     pub group: String,
     pub pinned: bool,
     pub order: u32,
@@ -104,7 +121,33 @@ pub struct PublicNode {
     pub history: Vec<f64>,
 }
 
+// A two-minute viewport buffered behind the latest report also needs the
+// preceding sample beyond its left edge. Normal reports arrive every 3s.
+pub(crate) const TIMED_HISTORY_CAPACITY: usize = 48;
+
 impl PublicNode {
+    pub fn push_cpu_history(&mut self, value: f64) {
+        self.history.push(value);
+        let excess = self.history.len().saturating_sub(TIMED_HISTORY_CAPACITY);
+        self.history.drain(..excess);
+    }
+
+    pub fn stamp_report(&mut self, at: i64) {
+        if self.sample_timeline.last().is_some_and(|s| s.at >= at) {
+            self.sample_timeline.clear();
+        }
+        self.sample_timeline.push(SampleStamp {
+            at,
+            gap: !self.online,
+        });
+        let excess = self
+            .sample_timeline
+            .len()
+            .saturating_sub(TIMED_HISTORY_CAPACITY);
+        self.sample_timeline.drain(..excess);
+        self.sample_sequence = self.sample_sequence.wrapping_add(1);
+    }
+
     pub fn set_cpu_steal(&mut self, value: Option<f64>) {
         self.cpu_steal = value.filter(|n| {
             (0.0..=100.0).contains(n)
@@ -126,7 +169,10 @@ impl PublicNode {
         if let Some(value) = value.filter(|n| (0.0..=100.0).contains(n)) {
             self.disk_activity_history
                 .push((value * 10.0).round() / 10.0);
-            let excess = self.disk_activity_history.len().saturating_sub(40);
+            let excess = self
+                .disk_activity_history
+                .len()
+                .saturating_sub(TIMED_HISTORY_CAPACITY);
             self.disk_activity_history.drain(..excess);
         } else {
             self.disk_activity_history.clear();
@@ -146,6 +192,8 @@ impl PublicNode {
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Node {
+    #[serde(skip)]
+    pub report_history: crate::availability::History,
     #[serde(rename = "renewalCycle")]
     pub renewal_cycle: crate::billing::RenewalCycle,
     #[serde(rename = "renewalAnchorDay")]
@@ -477,13 +525,36 @@ mod live_metric_tests {
     use super::*;
 
     #[test]
+    fn timed_histories_keep_the_sample_before_the_visible_window() {
+        let mut node = PublicNode::default();
+        for i in 0..70 {
+            node.stamp_report(i * 3000);
+            node.online = true;
+            node.push_cpu_history(i as f64);
+            node.set_disk_activity(Some(i as f64));
+        }
+        assert_eq!(node.sample_timeline.len(), TIMED_HISTORY_CAPACITY);
+        for ((stamp, cpu), disk) in node
+            .sample_timeline
+            .iter()
+            .zip(&node.history)
+            .zip(&node.disk_activity_history)
+        {
+            assert_eq!(stamp.at / 3000, *cpu as i64);
+            assert_eq!(cpu, disk);
+        }
+        let latest = node.sample_timeline.last().unwrap().at;
+        assert!(node.sample_timeline[0].at < latest - 120_000 - 10_000);
+    }
+
+    #[test]
     fn disk_history_keeps_zero_and_clears_gaps() {
         let mut node: PublicNode = serde_json::from_str("{}").unwrap();
         assert!(node.disk_activity_history.is_empty());
-        for i in 0..45 {
+        for i in 0..TIMED_HISTORY_CAPACITY + 5 {
             node.set_disk_activity(Some(i as f64));
         }
-        assert_eq!(node.disk_activity_history.len(), 40);
+        assert_eq!(node.disk_activity_history.len(), TIMED_HISTORY_CAPACITY);
         assert_eq!(node.disk_activity_history[0], 5.0);
         node.set_disk_activity(None);
         assert!(node.disk_activity_history.is_empty());

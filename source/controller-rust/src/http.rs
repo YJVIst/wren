@@ -2,7 +2,7 @@ use crate::{auth, core::*, deploy, nodes, realtime, telegram, terminal};
 use axum::{
     Router,
     body::{Body, to_bytes},
-    extract::{ConnectInfo, State},
+    extract::{ConnectInfo, FromRequestParts, State, ws::WebSocketUpgrade},
     http::{HeaderValue, Request, StatusCode, header},
     response::{IntoResponse, Response},
     routing::any,
@@ -58,6 +58,30 @@ async fn api(
         remote,
         &app.0.origin,
     );
+    if matches!(
+        c.path.as_str(),
+        "/api/public/board-ws" | "/api/admin/board-ws"
+    ) {
+        if !crate::web::host_matches(&req, &app.0.origin) {
+            return crate::web::secure(ApiError::new(421, "请使用配置的面板地址").into_response());
+        }
+        let (mut parts, _) = req.into_parts();
+        let response = match WebSocketUpgrade::from_request_parts(&mut parts, &()).await {
+            Ok(upgrade) => crate::board_stream::open_socket(&app, &c, upgrade)
+                .unwrap_or_else(IntoResponse::into_response),
+            Err(_) => ApiError::new(400, "看板需要 WebSocket 握手").into_response(),
+        };
+        return crate::web::secure(response);
+    }
+    if matches!(
+        c.path.as_str(),
+        "/api/public/board-stream" | "/api/admin/board-stream"
+    ) {
+        return crate::web::secure(
+            crate::board_stream::open(&app, &c, req.uri().query() == Some("samples=2"))
+                .unwrap_or_else(IntoResponse::into_response),
+        );
+    }
     let request_timeout = if c.path == "/api/enroll/claim" {
         180
     } else {
@@ -220,62 +244,12 @@ fn dispatch(app: &App, c: &Context, body: &[u8]) -> ApiResult<ApiReply> {
         }
         ("/api/admin/theme/export", "GET") => crate::theme::export(app, &mut i, c),
         ("/api/public/theme", "GET") | ("/api/admin/theme", "GET") => crate::theme::read(&mut i),
-        ("/api/public/nodes", "GET") => {
-            let admin = i.session(&c.sid).is_some_and(|s| s.auth);
-            if !i.data.site.public && !admin {
-                return Err(ApiError::new(403, "此看板暂未公开"));
-            }
-            if i.cache.as_ref().is_none_or(|(at, _)| *at != now()) {
-                #[derive(serde::Serialize)]
-                struct BoardNode<'a> {
-                    #[serde(flatten)]
-                    node: &'a crate::model::PublicNode,
-                    demo: bool,
-                }
-                #[derive(serde::Serialize)]
-                struct Board<'a> {
-                    nodes: Vec<BoardNode<'a>>,
-                    site: &'a crate::model::Site,
-                    preview: bool,
-                    #[serde(rename = "themeRevision")]
-                    theme_revision: &'a str,
-                }
-                let board = Board {
-                    nodes: i
-                        .data
-                        .nodes
-                        .iter()
-                        .filter(|n| n.visible && !n.removing)
-                        .map(|n| BoardNode {
-                            node: &n.public,
-                            demo: n.demo,
-                        })
-                        .collect(),
-                    site: &i.data.site,
-                    preview: i.data.preview,
-                    theme_revision: &i.data.theme.revision,
-                };
-                let raw = serde_json::to_vec(&board).map_err(|_| ApiError::internal())?;
-                i.cache = Some((now(), Arc::from(raw)));
-            }
-            let mut reply = ApiReply::ok(serde_json::Value::Null);
-            reply.raw = Some(i.cache.as_ref().unwrap().1.clone());
-            Ok(reply)
+        ("/api/public/nodes", "GET") | ("/api/admin/nodes", "GET") => {
+            crate::board_stream::json_reply(app, &mut i, c, p.starts_with("/api/admin/"))
         }
         ("/api/admin/billing", "GET") => {
             app.guard(&mut i, c, true, false)?;
             Ok(ApiReply::ok(crate::billing::summary(&i.data.nodes, now())))
-        }
-        ("/api/admin/nodes", "GET") => {
-            app.guard(&mut i, c, true, false)?;
-            if i.admin_cache.as_ref().is_none_or(|(at, _)| *at != now()) {
-                let list = crate::server_management::list(&i);
-                let raw=serde_json::to_vec(&json!({"nodes":list,"site":i.data.site,"preview":i.data.preview,"themeRevision":i.data.theme.revision})).map_err(|_|ApiError::internal())?;
-                i.admin_cache = Some((now(), Arc::from(raw)));
-            }
-            let mut reply = ApiReply::ok(serde_json::Value::Null);
-            reply.raw = Some(i.admin_cache.as_ref().unwrap().1.clone());
-            Ok(reply)
         }
         ("/api/admin/nodes", "POST") => nodes::save_node(app, &mut i, c, "", body),
         ("/api/admin/login-captcha", "PUT") => crate::captcha::setting(app, &mut i, c, body),
@@ -359,6 +333,7 @@ pub async fn serve(app: App, listen: SocketAddr) -> Result<(), &'static str> {
         .with_state(app.clone());
     let slots = Arc::new(Semaphore::new(256));
     let mut tasks = JoinSet::new();
+    let availability = tokio::spawn(crate::availability::observe(app.clone()));
     telegram::start(&app);
     crate::file_sessions::start(&app);
     crate::retained::start(&app);
@@ -417,6 +392,8 @@ pub async fn serve(app: App, listen: SocketAddr) -> Result<(), &'static str> {
             tokio::select! { _=stop.cancelled()=>{}, _=conn=>{} }
         });
     }
+    app.0.stop.cancel();
+    let _ = availability.await;
     tasks.abort_all();
     while tasks.join_next().await.is_some() {}
     Ok(())

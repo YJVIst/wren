@@ -1,8 +1,10 @@
 #![forbid(unsafe_code)]
 mod agent_mtls;
 mod auth;
+mod availability;
 mod backup;
 mod billing;
+mod board_stream;
 mod captcha;
 mod core;
 mod deploy;

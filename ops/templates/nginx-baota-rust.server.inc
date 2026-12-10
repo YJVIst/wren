@@ -19,7 +19,7 @@ location ~ ^/(?:app|bin|storage|backend|src|source|docs|ops|qa|vendor|node_modul
 location ~ /\. { return 404; }
 location ~ \.php(?:/|$) { return 404; }
 
-location ~ ^/api/(?:agent|terminal)$ {
+location ~ ^/api/(?:agent|terminal|(?:public|admin)/board-ws)$ {
     proxy_pass http://127.0.0.1:19282;
     proxy_http_version 1.1;
     proxy_set_header Host $host;
