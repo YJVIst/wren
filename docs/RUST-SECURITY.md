@@ -1,5 +1,12 @@
 # Rust 版本安全边界与依赖告警
 
+## 0.11.28 主控 JSON 依赖
+
+主控的锁文件已将 `serde_json` 从 1.0.151 更新到 1.0.157，覆盖 RUSTSEC-2026-0649、0650 和 0659。主控依赖树包含 `raw_value`。已发布的 Agent 0.2.16 继续使用 1.0.151，锁文件审计仍会报告上述三项。Agent 的生产依赖树仅启用 `default` 和 `std`，未启用前两项涉及的 `raw_value`。对 Agent 代码的检查未发现直接从网络 JSON 反序列化布尔键映射的路径。后续重建 Agent 时应一并更新依赖。
+
+本次复核保留 RUSTSEC-2026-0620 的既有后端判断和 `pin-project-lite` 撤回记录。[RustSec 0649](https://rustsec.org/advisories/RUSTSEC-2026-0649.html) · [RustSec 0650](https://rustsec.org/advisories/RUSTSEC-2026-0650.html) · [RustSec 0659](https://rustsec.org/advisories/RUSTSEC-2026-0659.html)
+
+
 主控 0.11.6，Agent 0.2.4。应用源码禁止 unsafe；底层操作系统与密码库仍属于依赖信任边界。Rust 不能消除配置错误、权限滥用或所有逻辑漏洞。
 
 ## 已修复 · RUSTSEC-2023-0071 / CVE-2023-49092
