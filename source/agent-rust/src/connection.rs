@@ -7,7 +7,6 @@ use futures_util::{SinkExt, StreamExt};
 use std::{collections::HashMap, sync::Arc, time::Duration};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
-    net::TcpStream,
     sync::{Semaphore, mpsc, watch},
     task::JoinSet,
     time::{Instant, timeout},
@@ -59,19 +58,17 @@ async fn tunnel(
     out: Outgoing,
     cancel: CancellationToken,
 ) {
-    let connect = timeout(
-        IO_TIMEOUT,
-        TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, port)),
-    );
-    let stream = tokio::select! {_=cancel.cancelled()=>return,result=connect=>match result{
-        Ok(Ok(stream))=>stream,
+    let connect = timeout(IO_TIMEOUT, crate::ssh_listener::connect(port));
+    let (stream, greeting) = tokio::select! {_=cancel.cancelled()=>return,result=connect=>match result{
+        Ok(Some(stream))=>stream,
         _=>{let mut reply=Message::new("ssh_ready",id);reply.error="local SSH service unavailable".into();let _=send(&out,reply).await;return;}
     }};
     let _ = stream.set_nodelay(true);
     if send(&out, Message::new("ssh_ready", id)).await.is_err() {
         return;
     }
-    let (mut reader, mut writer) = stream.into_split();
+    let (reader, mut writer) = stream.into_split();
+    let mut reader = greeting.as_slice().chain(reader);
     let upload = async {
         let mut buf = vec![0; MAX_CHUNK];
         loop {

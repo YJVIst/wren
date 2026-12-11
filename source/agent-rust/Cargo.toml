@@ -19,7 +19,7 @@ rustls-native-certs = "0.8"
 rustix = { version = "1.1.5", features = ["fs", "rand", "process"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1.53.1", default-features = false, features = ["rt", "net", "time", "sync", "signal", "macros", "io-util"] }
+tokio = { version = "1.53.1", default-features = false, features = ["process", "rt", "net", "time", "sync", "signal", "macros", "io-util"] }
 tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["connect", "rustls-tls-native-roots"] }
 tokio-util = { version = "0.7", features = ["rt"] }
 
