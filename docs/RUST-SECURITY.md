@@ -1,9 +1,10 @@
 # Rust 版本安全边界与依赖告警
 
-## 0.11.29 Agent JSON 依赖
+## 0.11.29 主控 SSH 和 Agent JSON 依赖
 
 Agent 0.2.17 的锁文件升级到 serde_json 1.0.157，与主控使用同一修复版本，覆盖上一版记录的 RUSTSEC-2026-0649、0650 和 0659。
 
+主控的 SSH 依赖锁定 p521 0.14.1 和 ecdsa 0.17.1，修复特定长预哈希签名路径的公告。Agent 和主控的锁文件复审均保留此前记录的 curve25519-dalek 告警，主控锁文件另有已撤回依赖提示。[RustSec 公告](https://rustsec.org/advisories/RUSTSEC-2026-0662.html)
 
 ## 0.11.28 主控 JSON 依赖
 
