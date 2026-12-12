@@ -1,5 +1,11 @@
 # Rust 版本安全边界与依赖告警
 
+## 0.11.30 主控和 0.2.18 Agent
+
+两个锁文件的第三方依赖版本均与上次发行一致。审计仍报告 [RUSTSEC-2026-0620](https://rustsec.org/advisories/RUSTSEC-2026-0620.html)，涉及主控和 Agent 的 `curve25519-dalek` 4.1.3，以及主控的 5.0.0。已核对本次 Rust 1.98.1 stable 发行构建记录，Linux amd64 使用 simd 后端，arm64 使用 serial 后端，均未选择公告涉及的 AVX-512 后端。自行更换编译选项时需重新核对。
+
+两个锁文件均包含四项已撤回版本提示，分别是 `pin-project-lite` 0.2.17 和 `serde`、`serde_core`、`serde_derive` 1.0.229。上述提示仍保留在审计记录中。
+
 ## 0.11.29 主控 SSH 和 Agent JSON 依赖
 
 Agent 0.2.17 的锁文件升级到 serde_json 1.0.157，与主控使用同一修复版本，覆盖上一版记录的 RUSTSEC-2026-0649、0650 和 0659。

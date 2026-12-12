@@ -3,7 +3,7 @@ import {alignChartTimeline,chartPlaybackDelayMs,chartWindowMs,historyPath,histor
 import {createPager} from './pagination.mjs';
 import {refreshAppearance} from './appearance.mjs';
 import {countryByCode,normalizedCountry} from './countries.mjs';
-import {createNetworkUI} from './network.mjs';
+import {createNetworkUI,formatBytes} from './network.mjs';
 
 const $=selector=>document.querySelector(selector);
 const NS='http://www.w3.org/2000/svg';
@@ -35,7 +35,7 @@ function el(tag,cls,text){const node=document.createElement(tag);if(cls)node.cla
 function svgEl(tag,attrs={}){const node=document.createElementNS(NS,tag);for(const [k,v]of Object.entries(attrs))node.setAttribute(k,String(v));return node;}
 function icon(name){const s=svgEl('svg',{viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':1.5,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'});for(const d of glyphs[name]??[])s.append(svgEl('path',{d}));return s;}
 function flag(code){const country=countryByCode.get(normalizedCountry(code));if(!country)return icon('globe');const image=el('img','country-flag');image.src=country.flag;image.alt=country.name+'国旗';image.width=30;image.height=20;image.decoding='async';return image;}
-const networkUI=createNetworkUI({el});
+const networkUI=createNetworkUI({el,icon});
 const finite=value=>typeof value==='number'&&Number.isFinite(value);
 const percent=(used,total)=>finite(used)&&finite(total)&&total>0?Math.min(100,Math.max(0,used/total*100)):null;
 const display=value=>finite(value)?format.format(value):'—';
@@ -133,7 +133,7 @@ const nearViewport=new IntersectionObserver(entries=>{
   const view=cardViews.get(target.dataset.id);
   if(view?.card!==target)continue;
   if(isIntersecting){visibleCards.add(view);view.sampleAt=0;updateMetrics(view);}
-  else{visibleCards.delete(view);view.motion?.cancel();view.motion=null;view.diskGraph?.motion?.cancel();}
+  else{visibleCards.delete(view);view.motion?.cancel();view.motion=null;}
  }
 });
 function setText(element,value){if(element.textContent!==value)element.textContent=value;}
@@ -167,14 +167,10 @@ function buildMetrics(view){
  const swapLabel=el('span','swap-label'),swapRow=el('div','memory-swap'),swap=el('span','swap-usage');
  swapLabel.append(icon('swap'),document.createTextNode('Swap'));swapRow.append(swapLabel,swap);
  resources[0].row.classList.add('memory-resource');resources[0].row.append(swapRow);
- const activityRow=el('div','disk-activity'),reading=el('span','activity-reading');
- activityRow.title='已挂载块设备中最高的磁盘忙碌时间占比';
- const activityChart=el('div','disk-activity-chart live-chart'),activityStrip=el('div','chart-strip');
- activityChart.append(activityStrip);activityRow.append(el('span','','磁盘活动'),activityChart,reading);
- resources[1].row.append(activityRow);
- const diskGraph={chart:activityChart,strip:activityStrip,reading};
- const net=networkUI.card(node);content.replaceChildren(cpu,grid,net);
- Object.assign(view,{number,value,temperature,steal,strip,chart,resources,swap,swapRow,diskGraph,net});
+ const diskRow=el('div','disk-rates'),rates=createDiskReadings(true);
+ diskRow.append(rates.readings);resources[1].row.append(diskRow);
+ const net=networkUI.card();content.replaceChildren(cpu,grid,net.section);
+ Object.assign(view,{number,value,temperature,steal,strip,chart,resources,swap,swapRow,rates,net});
 }
 function plotHistory(view,samples,motion,at,defaultPeriod){
  const previous=view.history||[];
@@ -292,17 +288,24 @@ function updateMetrics(view){
   view.swap.classList.toggle('swap-warning',ratio>=85);
   patchMeter(view.swapRow,ratio,'Swap 使用率',n.online&&n.swap?.total===0?'Swap 未启用':undefined);
  }
- updateDiskActivity(view.diskGraph,n,motion,at,period,visibleCards.has(view));
- networkUI.updateCard(view.net,n);
+ view.rates.update(n);
+ view.net.update(n);
  view.lastPainted=n;
 }
-function updateDiskActivity(graph,node,motion,at,period,visible=true){
- const samples=node.diskActivityHistory,available=node.online&&finite(samples?.at(-1));
- const reading=available?samples.at(-1).toFixed(1)+'%':'—';
- setText(graph.reading,reading);graph.chart.hidden=!available;
- if(available)plotSampleHistory(graph,samples,node,visible,motion,at,period);
- else if(graph.history||graph.sampleTime){graph.motion?.cancel();graph.motion=null;graph.history=null;graph.sampleTime=null;}
- return available;
+function createDiskReadings(compact){
+ const readings=el('span','disk-readings');
+ const values=[];
+ for(const [key,label] of [['read','读'],['write','写']]){
+  const item=el('span','disk-'+key),value=el('span');
+  item.append(label,value);readings.append(item);values.push(value);
+ }
+ return {readings,update(node){
+  const latest=node.online?node.diskRateHistory?.at(-1):null;
+  values.forEach((field,index)=>{
+   const value=latest?.[index];
+   setText(field,finite(value)&&value>=0?formatBytes(value,compact)+'/s':'—');
+  });
+ }};
 }
 function patchResource(r,values,online,duration){
  const used=online?values?.used:null,total=values?.total,ratio=percent(used,total),value=display(used);
@@ -345,7 +348,7 @@ function adminRecords(){return admin?.isAdmin()?new Map(admin.getRecords().map(r
 let boardAdmin=false;
 function syncCards(list){
  const grid=$('#server-grid'),wanted=new Set(list.map(n=>n.id));
- for(const [id,v] of cardViews)if(!wanted.has(id)){nearViewport.unobserve(v.card);visibleCards.delete(v);v.motion?.cancel();v.diskGraph?.motion?.cancel();v.card.remove();cardViews.delete(id);}
+ for(const [id,v] of cardViews)if(!wanted.has(id)){nearViewport.unobserve(v.card);visibleCards.delete(v);v.motion?.cancel();v.card.remove();cardViews.delete(id);}
  grid.classList.toggle('many-nodes',list.length>8);
  const isAdmin=!!admin?.isAdmin();
  const records=adminRecords();boardAdmin=!!isAdmin;
@@ -355,7 +358,7 @@ function syncCards(list){
   let v=cardViews.get(n.id);
   if(!v||v.admin!==isAdmin||!sameCard(v.node,n)){
    const card=makeCard(n);
-   if(v){if(cursor===v.card)cursor=card;nearViewport.unobserve(v.card);visibleCards.delete(v);v.motion?.cancel();v.diskGraph?.motion?.cancel();v.card.replaceWith(card);}
+   if(v){if(cursor===v.card)cursor=card;nearViewport.unobserve(v.card);visibleCards.delete(v);v.motion?.cancel();v.card.replaceWith(card);}
    v={node:n,card,admin:isAdmin,environment:card.querySelector('.environment-value'),system:card.querySelector('.system-value'),latency:card.querySelector('.latency-badge'),availability:card.querySelector('.report-rate'),uptime:card.querySelector('.uptime').lastChild,ip:card.querySelector('.admin-ip-row code')};cardViews.set(n.id,v);
    // Paint the first two rows with their metrics before observing later updates.
    if(index<6)updateMetrics(v);
@@ -471,13 +474,9 @@ function createDetail(node){
  memoryList.append(memory.item,swap.item);resources.append(memoryHeader,memoryList);
  const disks=el('section'),diskHeader=el('div','section-heading'),count=el('span'),list=el('ul','detail-usage-list disk-list'),rows=[];
  diskHeader.append(el('h3','','磁盘'),count);disks.append(diskHeader,list);
- const diskChart=el('section','detail-chart disk-activity-detail'),diskHeading=el('div','section-heading');
- const diskReading=el('span'),diskViewport=el('div','live-chart'),diskStrip=el('div','chart-strip');
- const diskGraph={chart:diskViewport,strip:diskStrip,reading:diskReading},diskAxis=axis.cloneNode(true);
- diskHeading.append(el('h3','','磁盘活动'),diskReading);
- diskViewport.setAttribute('role','img');diskViewport.setAttribute('aria-label','最近两分钟磁盘活动率');
- diskViewport.append(diskStrip);diskChart.append(diskHeading,diskViewport,diskAxis);disks.append(diskChart);
- const network=networkUI.detail();
+ const diskRow=el('div','detail-usage-head disk-rate-detail'),rates=createDiskReadings(false);
+ diskRow.append(el('strong','','读写速度'),rates.readings);disks.append(diskRow);
+ const network=networkUI.detail(n=>cardViews.get(n.id)?.net?.update(n));
  const reporting=el('section','report-detail'),reportHeading=el('div','section-heading');
  const percentage=el('span'),reportFields=[];
  reportHeading.append(el('h3','','总在线率'),percentage);reporting.append(reportHeading);
@@ -533,11 +532,10 @@ function createDetail(node){
    if(!rows[i]){const view=detailUsageRow('disk-item');rows.push(view);list.append(view.item);}
    rows[i].update(disk.name,disk,n.online);
   });
-  diskAxis.hidden=!updateDiskActivity(diskGraph,n,previous?.online&&!reducedMotion.matches,performance.now(),3000);
-  if(!diskAxis.hidden)setText(diskAxis.lastElementChild,diskGraph.moving&&!n.demo?'约 3 秒前':'现在');
+  rates.update(n);
   network.update(n);updateAdmin?.();previous=n;
  }
- return {id:node.id,update,destroy:()=>{graph.motion?.cancel();stealGraph.motion?.cancel();diskGraph.motion?.cancel();}};
+ return {id:node.id,update,destroy:()=>{graph.motion?.cancel();stealGraph.motion?.cancel();}};
 }
 function showDetail(node){
  if(detailView?.id!==node.id){detailView?.destroy();detailView=createDetail(node);}
@@ -720,7 +718,7 @@ async function connectBoard(generation){
 }
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden){chartOffset=null;latestBoardSample=null;chartTimelines=new Map();}
- for(const view of visibleCards){view.sampleAt=0;view.motion?.cancel();view.motion=null;view.diskGraph?.motion?.cancel();}
+ for(const view of visibleCards){view.sampleAt=0;view.motion?.cancel();view.motion=null;}
  restartBoard();
 });
 window.addEventListener('pagehide',()=>{pageInactive=true;stopBoard();});

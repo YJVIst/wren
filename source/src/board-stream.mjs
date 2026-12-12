@@ -11,15 +11,15 @@ function appendSamples(row,operation){
  if(row.sampleSequence!==base||!row.sampleTimeline?.length||!Array.isArray(row.history))
   throw Error('采样序号需要同步');
  const timeline=[...row.sampleTimeline],history=[...row.history];
- let disk=[...(row.diskActivityHistory??[])];
- for(const [at,cpu,activity,gap] of points){
+ let disk=[...(row.diskRateHistory??[])];
+ for(const [at,cpu,,gap,rates] of points){
   if(!Number.isSafeInteger(at)||at<=timeline.at(-1).at||!Number.isFinite(cpu)||
-     (activity!==null&&!Number.isFinite(activity)))throw Error('采样点无效');
+     (rates!=null&&(!Array.isArray(rates)||rates.length!==2||!rates.every(n=>Number.isSafeInteger(n)&&n>=0))))throw Error('采样点无效');
   timeline.push(gap?{at,gap:true}:{at});history.push(cpu);
-  if(activity===null)disk=[];else disk.push(activity);
+  if(rates==null)disk=[];else disk.push(rates);
  }
  const next={...row,sampleSequence:end,sampleTimeline:timeline.slice(-historyLimit),history:history.slice(-historyLimit)};
- if(disk.length)next.diskActivityHistory=disk.slice(-historyLimit);else delete next.diskActivityHistory;
+ if(disk.length)next.diskRateHistory=disk.slice(-historyLimit);else delete next.diskRateHistory;
  return next;
 }
 function edit(value,path,index,operation){

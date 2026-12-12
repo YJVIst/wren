@@ -352,6 +352,7 @@ fn apply(i: &mut Inner, id: &str, m: Metrics) -> bool {
     let gib = |v: u64| v as f64 / (1024.0 * 1024.0 * 1024.0);
     n.public.network_available = m.network_available;
     n.public.network = m.network;
+    n.public.system_counts = m.system_counts;
     let stamp = jiff::Timestamp::now();
     n.last_seen = stamp.as_second();
     n.public.stamp_report(stamp.as_millisecond());
@@ -379,7 +380,7 @@ fn apply(i: &mut Inner, id: &str, m: Metrics) -> bool {
         }
     });
     n.public.set_cpu_steal(m.cpu_steal);
-    n.public.set_disk_activity(m.disk_activity);
+    n.public.set_disk_rates(m.disk_rates);
     n.public.cores = m.cores as i64;
     n.public.arch = m.arch;
     n.public.system = m.system;
@@ -663,6 +664,34 @@ pub fn ticket(app: &App, i: &mut Inner, c: &Context, body: &[u8]) -> ApiResult<A
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn optional_system_counts_preserve_zero_and_clear_when_offline() {
+        let mut packet = json!({"type":"metrics","metrics":{
+            "cpu":1,"cpu_model":"test","cores":2,"arch":"amd64","system":"Linux",
+            "memory_total":1000,"memory_used":30,"swap_total":0,"swap_used":0,
+            "volumes":[],"uptime":5,"country":"","public_ip":"","version":"test"
+        }});
+        let parse =
+            |v: &Value| Message::parse(&serde_json::to_vec(v).unwrap()).map(|m| m.metrics.unwrap());
+        let legacy = parse(&packet).unwrap();
+        assert!(legacy.system_counts.is_empty());
+        assert!(valid_metrics(&legacy));
+        packet["metrics"]["system_counts"] = json!({"tcp":0,"processes":42});
+        let m = parse(&packet).unwrap();
+        assert!(valid_metrics(&m));
+        let mut node = PublicNode {
+            online: true,
+            system_counts: m.system_counts,
+            ..Default::default()
+        };
+        assert_eq!(json!(node)["systemCounts"], json!({"tcp":0,"processes":42}));
+        node.mark_offline();
+        assert!(json!(node).get("systemCounts").is_none());
+        for invalid in [json!(-1), json!(4294967296u64), json!("1"), json!(1.5)] {
+            packet["metrics"]["system_counts"]["udp"] = invalid;
+            assert!(parse(&packet).is_err());
+        }
+    }
     #[test]
     fn stale_latency_reply_does_not_consume_current_challenge() {
         let at = Instant::now();

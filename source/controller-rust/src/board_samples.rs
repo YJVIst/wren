@@ -11,7 +11,7 @@ fn retained(before: &[Value], after: &[Value], added: usize) -> bool {
 }
 
 fn disk(row: &Value) -> Option<&[Value]> {
-    match row.get("diskActivityHistory") {
+    match row.get("diskRateHistory") {
         None => Some(&[]),
         Some(value) => Some(value.as_array()?.as_slice()),
     }
@@ -30,8 +30,8 @@ fn append(old: &Value, new: &Value, path: &[Value]) -> Option<Value> {
     if !retained(old_time, time, count) || !retained(old["history"].as_array()?, cpu, count) {
         return None;
     }
-    let activity = disk(new)?;
-    if !(retained(disk(old)?, activity, count) || count == 1 && activity.is_empty()) {
+    let rates = disk(new)?;
+    if !(retained(disk(old)?, rates, count) || count == 1 && rates.is_empty()) {
         return None;
     }
     let mut previous = old_time.last()?["at"].as_i64()?;
@@ -43,17 +43,17 @@ fn append(old: &Value, new: &Value, path: &[Value]) -> Option<Value> {
             return None;
         }
         previous = at;
-        let disk_value = if activity.is_empty() {
-            &Value::Null
-        } else {
-            &activity[activity.len() - count + index]
-        };
+        // The old browser expects a busy percentage or null at index 2. Leave
+        // it empty and extend the tuple so cached clients can still read CPU.
         let mut point = vec![
             json!(at),
             cpu[cpu.len() - count + index].clone(),
-            disk_value.clone(),
+            Value::Null,
         ];
-        if stamp["gap"] == true {
+        if !rates.is_empty() {
+            point.push(Value::Bool(stamp["gap"] == true));
+            point.push(rates[rates.len() - count + index].clone());
+        } else if stamp["gap"] == true {
             point.push(Value::Bool(true));
         }
         points.push(point);
@@ -87,7 +87,7 @@ pub(super) fn compact(ops: &mut Vec<Value>, old: &Value, new: &Value, admin: boo
     let replaced = |op: &Value| {
         matches!(
             field(op, admin),
-            Some("sampleSequence" | "sampleTimeline" | "history" | "diskActivityHistory")
+            Some("sampleSequence" | "sampleTimeline" | "history" | "diskRateHistory")
         )
     };
     // A large batch may be cheaper to send in the standard column arrays.
@@ -112,23 +112,31 @@ mod tests {
             let stamps = (start..start + 48)
                 .map(|i| json!({"at":i*3000}))
                 .collect::<Vec<_>>();
-            json!({"sampleSequence":start+47,"history":vec![2;48],"sampleTimeline":stamps,"diskActivityHistory":vec![0;48]})
+            json!({"sampleSequence":start+47,"history":vec![2;48],"sampleTimeline":stamps,"diskRateHistory":vec![[0,1024];48]})
         };
         let old = make(1);
         let mut new = make(3);
         let path = [json!("sampleSequence")];
         let op = append(&old, &new, &path).unwrap();
-        assert_eq!(op, json!([path, 50, 48, [[147000, 2, 0], [150000, 2, 0]]]));
+        assert_eq!(
+            op,
+            json!([
+                path,
+                50,
+                48,
+                [
+                    [147000, 2, null, false, [0, 1024]],
+                    [150000, 2, null, false, [0, 1024]]
+                ]
+            ])
+        );
         new["history"][1] = json!(3);
         assert!(append(&old, &new, &path).is_none());
         let mut reset = make(2);
         reset["sampleTimeline"] = json!([{"at":100}]);
         assert!(append(&old, &reset, &path).is_none());
         let mut missing = make(2);
-        missing
-            .as_object_mut()
-            .unwrap()
-            .remove("diskActivityHistory");
+        missing.as_object_mut().unwrap().remove("diskRateHistory");
         missing["sampleTimeline"][47]["gap"] = json!(true);
         assert_eq!(
             append(&old, &missing, &path).unwrap()[3],

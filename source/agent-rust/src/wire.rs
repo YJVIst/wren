@@ -62,11 +62,32 @@ impl PublicIps {
             .unwrap_or_default()
     }
 }
+/// Instantaneous gauges for the agent's namespaces, independent of the selected NIC.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SystemCounts {
+    /// TCP CurrEstab (ESTABLISHED and CLOSE_WAIT).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tcp: Option<u32>,
+    /// IPv4 and IPv6 UDP sockets in use, including unconnected sockets.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub udp: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub processes: Option<u32>,
+}
+impl SystemCounts {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Metrics {
     #[serde(default)]
     pub boot_id: String,
     pub network_available: bool,
+    #[serde(default, skip_serializing_if = "SystemCounts::is_empty")]
+    pub system_counts: SystemCounts,
     pub network: Vec<NetworkInterface>,
     pub latency_probe: bool,
     pub cpu: f64,
@@ -88,7 +109,8 @@ pub struct Metrics {
     pub swap_total: u64,
     pub swap_used: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub disk_activity: Option<f64>,
+    /// Aggregate [read, write] bytes per second for mounted block devices.
+    pub disk_rates: Option<[u64; 2]>,
     pub volumes: Vec<Volume>,
     pub uptime: u64,
     pub country: String,

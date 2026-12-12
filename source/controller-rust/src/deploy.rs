@@ -8,8 +8,8 @@ use sha2::{Digest, Sha256};
 use std::time::Duration;
 use tokio::time::timeout;
 use zeroize::{Zeroize, Zeroizing};
-const RELEASE_VERSION: &str = "0.11.29";
-pub const AGENT_VERSION: &str = "0.2.17";
+const RELEASE_VERSION: &str = "0.11.30";
+pub const AGENT_VERSION: &str = "0.2.18";
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct Input {
@@ -535,7 +535,7 @@ mod tests {
     #[test]
     fn release_redirect_boundaries() {
         for url in [
-            "https://github.com/YJVIst/wren/releases/download/v0.11.29/stable.json",
+            "https://github.com/YJVIst/wren/releases/download/v0.11.30/stable.json",
             "https://release-assets.githubusercontent.com/github-production-release-asset/1/abc?sig=example",
             "https://objects.githubusercontent.com/github-production-release-asset-2e65be/1/abc",
         ] {
@@ -545,15 +545,15 @@ mod tests {
             );
         }
         for url in [
-            "http://github.com/YJVIst/wren/releases/download/v0.11.29/stable.json",
-            "https://github.com:444/YJVIst/wren/releases/download/v0.11.29/stable.json",
-            "https://user:password@github.com/YJVIst/wren/releases/download/v0.11.29/stable.json",
-            "https://github.com/coexacx/other/releases/download/v0.11.29/stable.json",
-            "https://github.com/coexacx/yuji-probe/releases/download/v0.11.29/stable.json",
+            "http://github.com/YJVIst/wren/releases/download/v0.11.30/stable.json",
+            "https://github.com:444/YJVIst/wren/releases/download/v0.11.30/stable.json",
+            "https://user:password@github.com/YJVIst/wren/releases/download/v0.11.30/stable.json",
+            "https://github.com/coexacx/other/releases/download/v0.11.30/stable.json",
+            "https://github.com/coexacx/yuji-probe/releases/download/v0.11.30/stable.json",
             "https://github.com/YJVIst/wren/releases/download/rust-v0.11.0/stable.json",
-            "https://github.com/YJVIst/wren/releases/download/v0.11.29/../../../login",
-            "https://github.com/YJVIst/wren/releases/download/v0.11.29/stable.json#fragment",
-            "https://github.com/YJVIst/wren/releases/download/v0.11.29/stable.json?redirect=1",
+            "https://github.com/YJVIst/wren/releases/download/v0.11.30/../../../login",
+            "https://github.com/YJVIst/wren/releases/download/v0.11.30/stable.json#fragment",
+            "https://github.com/YJVIst/wren/releases/download/v0.11.30/stable.json?redirect=1",
             "https://release-assets.githubusercontent.com.evil.example/github-production-release-asset/1",
             "https://release-assets.githubusercontent.com/elsewhere/1",
             "https://127.0.0.1/github-production-release-asset/1",

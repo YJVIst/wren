@@ -15,19 +15,49 @@ html[data-appearance=default][data-theme=dark]{--theme-button-text:#16262b}
 .server-card .node-location,.server-card .node-group{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .server-card .card-metrics{display:flex;flex-direction:column;flex:1;min-height:0}
 .server-card .resource-grid{min-height:112px;align-items:start}
-.server-card .network-block{margin-top:auto;min-height:108px}
+.server-card .network-block{margin-top:auto;container-type:inline-size;padding-top:10px}
+.network-values.compact{grid-template-columns:minmax(0,1fr);gap:5px;margin-top:8px}
+.compact .network-direction{display:grid;grid-template-columns:minmax(0,1fr) clamp(110px,39%,134px);gap:8px;align-items:baseline}
+.compact .network-rate,.compact .network-total{display:flex;align-items:baseline;white-space:nowrap}
+.compact .network-rate dt{margin:0;min-width:48px;font-size:11px}
+.compact .network-rate dt::first-letter{color:var(--accent);font-weight:600}
+.compact .network-rate dd{font-size:14px;font-weight:500}
+.compact .network-total{margin:0;justify-content:space-between;font-size:11px}
+.system-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:9px 0 0;padding:9px 0;border-top:1px dashed var(--line)}
+.system-counts>div{display:flex;flex-wrap:wrap;align-items:baseline;align-content:center;justify-content:center;gap:1px 7px;line-height:1.35}
+.system-counts>div+div{border-inline-start:1px solid var(--line)}
+.system-counts dt{font-size:11px;color:var(--muted)}
+.system-counts dd{margin:0;font-size:clamp(10px,4.5cqi,13px);font-weight:500;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+@container (max-width:285px){
+ .compact .network-direction{grid-template-columns:minmax(0,1fr) 98px;gap:5px}
+ .compact .network-rate dt{min-width:40px;font-size:10px}
+ .compact .network-rate dd{font-size:13px}
+ .compact .network-total,.system-counts dt{font-size:10px}
+ .system-counts>div{column-gap:4px}
+}
+@container (max-width:248px){
+ .compact .network-direction{grid-template-columns:minmax(0,1fr) 93px;gap:4px}
+ .compact .network-rate dt{min-width:35px}
+ .compact .network-rate dd{font-size:12px}
+}
 .server-card .card-footer{flex:none}
-.memory-swap{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:3px 5px;padding-top:8px;margin-top:7px;border-top:1px dashed var(--line);color:var(--quiet);font-size:9px;line-height:1.4}
-.disk-activity{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:4px;min-width:0;margin-top:7px;padding-top:8px;border-top:1px dashed var(--line);font-size:9px;line-height:1.4;color:var(--quiet)}
-.disk-activity-chart{height:14px;min-width:0;color:var(--chart)}
-.disk-activity-chart.warning{color:var(--warning)}
-.disk-activity-chart[hidden]{display:none}
-.activity-reading{grid-column:3;text-align:right;font-variant-numeric:tabular-nums;min-width:5ch}
+.memory-swap,.disk-rates{margin-top:7px;padding-top:8px;border-top:1px dashed var(--line);color:var(--quiet)}
+.memory-swap{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:3px 5px;font-size:9px;line-height:1.4}
+.disk-rates{container-type:inline-size;min-width:0;font-size:12px;line-height:1.25}
+.disk-readings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;white-space:nowrap}
+.disk-readings>span{display:flex;align-items:baseline;gap:3px}
+.disk-rate-detail{column-gap:6px;border-top:1px solid var(--line);padding-top:13px;font-size:12px}
+.disk-rate-detail .disk-readings{flex:1;min-width:min(100%,220px);max-width:248px;gap:8px;margin-inline-start:auto}
+@container (max-width:170px){.disk-readings{font-size:11px}}
+@container (max-width:154px){
+ .disk-readings{font-size:clamp(9px,8.5cqi,12px);gap:2px;padding-bottom:6px;line-height:1.2}
+ .disk-readings>span{flex-direction:column;gap:1px}
+}
 .memory-swap .swap-label{font-size:9px;flex:none}.memory-swap .swap-label svg{width:10px;height:10px}
 .memory-swap>.metric-meter{--track:var(--edge);grid-column:1/-1;min-width:0;margin-top:0;height:4px}
 .memory-swap>.metric-meter::-webkit-meter-bar{height:4px;background:transparent}
 .memory-swap .swap-usage{font-variant-numeric:tabular-nums;text-align:right;overflow-wrap:anywhere}
-@media(max-width:600px){.disk-activity,.memory-swap,.memory-swap .swap-label{font-size:10px}.server-card .resource-grid{min-height:116px}}
+@media(max-width:600px){.memory-swap,.memory-swap .swap-label{font-size:10px}.server-card .resource-grid{min-height:116px}}
 
 .metric-meter:not(.warning)::-webkit-meter-optimum-value{background:var(--chart)}
 .metric-meter:not(.warning)::-moz-meter-bar{background:var(--chart)}

@@ -1,6 +1,6 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::HashMap;
-use vistart_probe_agent::wire::NetworkInterface;
+use vistart_probe_agent::wire::{NetworkInterface, SystemCounts};
 
 pub fn null_default<'de, D, T>(d: D) -> Result<T, D::Error>
 where
@@ -55,6 +55,11 @@ pub struct PublicNode {
     pub order: u32,
     #[serde(rename = "networkAvailable")]
     pub network_available: bool,
+    #[serde(
+        rename = "systemCounts",
+        skip_serializing_if = "SystemCounts::is_empty"
+    )]
+    pub system_counts: SystemCounts,
     #[serde(rename = "network", deserialize_with = "null_default")]
     pub network: Vec<NetworkInterface>,
     #[serde(rename = "latencyMs")]
@@ -102,11 +107,11 @@ pub struct PublicNode {
     )]
     pub steal_history: Vec<f64>,
     #[serde(
-        rename = "diskActivityHistory",
+        rename = "diskRateHistory",
         skip_serializing_if = "Vec::is_empty",
         deserialize_with = "null_default"
     )]
-    pub disk_activity_history: Vec<f64>,
+    pub disk_rate_history: Vec<[u64; 2]>,
     #[serde(rename = "memory")]
     pub memory: Resource,
     #[serde(rename = "swap")]
@@ -165,27 +170,28 @@ impl PublicNode {
         }
     }
 
-    pub fn set_disk_activity(&mut self, value: Option<f64>) {
-        if let Some(value) = value.filter(|n| (0.0..=100.0).contains(n)) {
-            self.disk_activity_history
-                .push((value * 10.0).round() / 10.0);
+    pub fn set_disk_rates(&mut self, value: Option<[u64; 2]>) {
+        // Keep integers exactly representable by the board's JavaScript client.
+        if let Some(rates) = value.filter(|pair| pair.iter().all(|rate| *rate < 1 << 53)) {
+            self.disk_rate_history.push(rates);
             let excess = self
-                .disk_activity_history
+                .disk_rate_history
                 .len()
                 .saturating_sub(TIMED_HISTORY_CAPACITY);
-            self.disk_activity_history.drain(..excess);
+            self.disk_rate_history.drain(..excess);
         } else {
-            self.disk_activity_history.clear();
+            self.disk_rate_history.clear();
         }
     }
 
     pub fn mark_offline(&mut self) {
         self.online = false;
+        self.system_counts = SystemCounts::default();
         self.cpu_cores.clear();
         self.latency_ms = None;
         self.cpu_temperature_c = None;
         self.set_cpu_steal(None);
-        self.set_disk_activity(None);
+        self.set_disk_rates(None);
     }
 }
 
@@ -531,17 +537,17 @@ mod live_metric_tests {
             node.stamp_report(i * 3000);
             node.online = true;
             node.push_cpu_history(i as f64);
-            node.set_disk_activity(Some(i as f64));
+            node.set_disk_rates(Some([i as u64, 2 * i as u64]));
         }
         assert_eq!(node.sample_timeline.len(), TIMED_HISTORY_CAPACITY);
         for ((stamp, cpu), disk) in node
             .sample_timeline
             .iter()
             .zip(&node.history)
-            .zip(&node.disk_activity_history)
+            .zip(&node.disk_rate_history)
         {
             assert_eq!(stamp.at / 3000, *cpu as i64);
-            assert_eq!(cpu, disk);
+            assert_eq!(*disk, [*cpu as u64, 2 * *cpu as u64]);
         }
         let latest = node.sample_timeline.last().unwrap().at;
         assert!(node.sample_timeline[0].at < latest - 120_000 - 10_000);
@@ -550,21 +556,21 @@ mod live_metric_tests {
     #[test]
     fn disk_history_keeps_zero_and_clears_gaps() {
         let mut node: PublicNode = serde_json::from_str("{}").unwrap();
-        assert!(node.disk_activity_history.is_empty());
+        assert!(node.disk_rate_history.is_empty());
         for i in 0..TIMED_HISTORY_CAPACITY + 5 {
-            node.set_disk_activity(Some(i as f64));
+            node.set_disk_rates(Some([i as u64, 2 * i as u64]));
         }
-        assert_eq!(node.disk_activity_history.len(), TIMED_HISTORY_CAPACITY);
-        assert_eq!(node.disk_activity_history[0], 5.0);
-        node.set_disk_activity(None);
-        assert!(node.disk_activity_history.is_empty());
-        node.set_disk_activity(Some(0.0));
-        assert_eq!(node.disk_activity_history, [0.0]);
-        node.set_disk_activity(Some(101.0));
-        assert!(node.disk_activity_history.is_empty());
-        node.set_disk_activity(Some(100.0));
+        assert_eq!(node.disk_rate_history.len(), TIMED_HISTORY_CAPACITY);
+        assert_eq!(node.disk_rate_history[0], [5, 10]);
+        node.set_disk_rates(None);
+        assert!(node.disk_rate_history.is_empty());
+        node.set_disk_rates(Some([0, 0]));
+        assert_eq!(node.disk_rate_history, [[0, 0]]);
+        node.set_disk_rates(Some([0, 1 << 53]));
+        assert!(node.disk_rate_history.is_empty());
+        node.set_disk_rates(Some([12345, 1024]));
         node.mark_offline();
-        assert!(node.disk_activity_history.is_empty());
+        assert!(node.disk_rate_history.is_empty());
     }
 
     #[test]

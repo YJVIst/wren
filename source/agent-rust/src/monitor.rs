@@ -1,3 +1,4 @@
+mod counts;
 use crate::{
     Result, VERSION,
     wire::{MAX_CPUS, Metrics, NetworkInterface, Volume},
@@ -158,7 +159,8 @@ fn memory(raw: &str) -> Result<(u64, u64, u64, u64)> {
     ))
 }
 struct DiskSample {
-    busy_ms: u64,
+    read_sectors: u64,
+    written_sectors: u64,
     at: Instant,
     inode: u64,
 }
@@ -172,34 +174,55 @@ impl DiskSample {
         let inode = file.metadata().ok()?.ino();
         let mut stat = String::new();
         file.take(4096).read_to_string(&mut stat).ok()?;
+        Self::from_stat(&stat, inode, Instant::now())
+    }
+
+    fn from_stat(stat: &str, inode: u64, at: Instant) -> Option<Self> {
+        let mut fields = stat.split_whitespace();
+        // Linux block stat fields 3 and 7 count 512-byte sectors, including on 4K disks.
+        let read_sectors = fields.nth(2)?.parse().ok()?;
+        let written_sectors = fields.nth(3)?.parse().ok()?;
         Some(Self {
-            busy_ms: stat.split_whitespace().nth(9)?.parse().ok()?,
-            at: Instant::now(),
+            read_sectors,
+            written_sectors,
+            at,
             inode,
         })
     }
 
-    fn activity(&self, old: &Self) -> Option<f64> {
-        let elapsed = self.at.checked_duration_since(old.at)?.as_secs_f64();
-        if self.inode != old.inode || elapsed <= 0.0 {
+    fn rates(&self, old: &Self) -> Option<[u64; 2]> {
+        let elapsed = self.at.checked_duration_since(old.at)?.as_nanos();
+        if self.inode != old.inode || elapsed == 0 {
             return None;
         }
-        let delta = self.busy_ms.checked_sub(old.busy_ms)?;
-        Some((delta as f64 / (elapsed * 10.0)).min(100.0))
+        let bytes_per_second = |sectors: u64| {
+            let bytes = u128::from(sectors) * 512;
+            u64::try_from((bytes * 1_000_000_000 + elapsed / 2) / elapsed).ok()
+        };
+        Some([
+            bytes_per_second(self.read_sectors.checked_sub(old.read_sectors)?)?,
+            bytes_per_second(self.written_sectors.checked_sub(old.written_sectors)?)?,
+        ])
     }
 }
 
-fn busiest_activity(
+fn disk_rates(
     previous: &HashMap<u64, DiskSample>,
     current: &HashMap<u64, DiskSample>,
-) -> Option<f64> {
-    current
+) -> Option<[u64; 2]> {
+    let mut rates = current
         .iter()
-        .filter_map(|(dev, sample)| sample.activity(previous.get(dev)?))
-        .reduce(f64::max)
+        .filter_map(|(dev, sample)| sample.rates(previous.get(dev)?));
+    let first = rates.next()?;
+    rates.try_fold(first, |[read, write], [r, w]| {
+        Some([read.checked_add(r)?, write.checked_add(w)?])
+    })
 }
 
-fn volumes(previous: &mut HashMap<u64, DiskSample>, measure: bool) -> (Vec<Volume>, Option<f64>) {
+fn volumes(
+    previous: &mut HashMap<u64, DiskSample>,
+    measure: bool,
+) -> (Vec<Volume>, Option<[u64; 2]>) {
     let mut current = HashMap::new();
     let mut mounts = vec!["/".to_string()];
     let mut out = Vec::new();
@@ -257,9 +280,9 @@ fn volumes(previous: &mut HashMap<u64, DiskSample>, measure: bool) -> (Vec<Volum
             used: total - free,
         });
     }
-    let busiest = busiest_activity(previous, &current);
+    let rates = disk_rates(previous, &current);
     *previous = current;
-    (out, busiest)
+    (out, rates)
 }
 #[derive(Clone, Debug)]
 struct Counters {
@@ -495,7 +518,7 @@ impl Collector {
         } else {
             None
         };
-        let (volumes, disk_activity) =
+        let (volumes, disk_rates) =
             volumes(&mut self.disk_previous, vm || virtualization == "physical");
         Ok(Metrics {
             boot_id: std::fs::read_to_string("/proc/sys/kernel/random/boot_id")
@@ -504,6 +527,7 @@ impl Collector {
                 .to_string(),
             network_available,
             network,
+            system_counts: counts::collect(),
             latency_probe: true,
             cpu: usage.unwrap_or(0.0),
             cpu_cores,
@@ -519,7 +543,7 @@ impl Collector {
             swap_total,
             swap_used,
             volumes,
-            disk_activity,
+            disk_rates,
             uptime,
             country: country.code.clone(),
             public_ip: country.addresses.unwrap_or_default().primary(),
@@ -743,47 +767,49 @@ VERSION_ID=13"
 }
 
 #[cfg(test)]
-mod disk_activity_tests {
-    use super::{DiskSample, busiest_activity};
-    use std::collections::HashMap;
+mod disk_rates_tests {
+    use super::{DiskSample, disk_rates};
+    use std::{
+        collections::HashMap,
+        time::{Duration, Instant},
+    };
+
     #[test]
-    fn uses_the_busiest_matched_device_only() {
+    fn reads_sector_fields_and_uses_actual_elapsed_time() {
         let at = Instant::now();
-        let old = |inode| DiskSample {
-            at,
-            busy_ms: 0,
-            inode,
-        };
-        let next = |inode, busy_ms| DiskSample {
-            at: at + Duration::from_secs(1),
-            busy_ms,
-            inode,
-        };
-        let previous = HashMap::from([(1, old(12)), (2, old(22))]);
-        let current = HashMap::from([(1, next(12, 400)), (2, next(22, 700)), (3, next(32, 980))]);
-        assert_eq!(busiest_activity(&previous, &current), Some(70.0));
-        assert_eq!(busiest_activity(&HashMap::new(), &current), None);
-        assert_eq!(busiest_activity(&previous, &HashMap::new()), None);
+        let old = DiskSample::from_stat("1 2 10 4 5 6 50 8 9 100 11", 1, at).unwrap();
+        let next = DiskSample::from_stat(
+            "1 2 16 4 5 6 53 8 9 100 11",
+            1,
+            at + Duration::from_millis(1500),
+        )
+        .unwrap();
+        assert_eq!(next.rates(&old), Some([2048, 1024]));
+        assert_eq!(old.rates(&old), None);
+        assert!(DiskSample::from_stat("1 2 3 4", 1, at).is_none());
     }
-    use std::time::{Duration, Instant};
+
     #[test]
-    fn measures_elapsed_busy_time_and_discards_counter_changes() {
+    fn sums_matched_devices_and_skips_resets_and_replacements() {
         let at = Instant::now();
-        let old = DiskSample {
-            busy_ms: 100,
-            at,
-            inode: 1,
-        };
-        let next = |busy_ms, inode| DiskSample {
-            busy_ms,
+        let sample = |inode, read_sectors, written_sectors, seconds| DiskSample {
             inode,
-            at: at + Duration::from_secs(2),
+            read_sectors,
+            written_sectors,
+            at: at + Duration::from_secs(seconds),
         };
-        assert_eq!(next(100, 1).activity(&old), Some(0.0));
-        assert_eq!(next(600, 1).activity(&old), Some(25.0));
-        assert_eq!(next(2200, 1).activity(&old), Some(100.0));
-        assert_eq!(next(99, 1).activity(&old), None);
-        assert_eq!(next(600, 2).activity(&old), None);
-        assert_eq!(old.activity(&old), None);
+        let previous = HashMap::from([(1, sample(1, 10, 20, 0)), (2, sample(2, 0, 0, 0))]);
+        let mut current = HashMap::from([
+            (1, sample(1, 14, 21, 2)),
+            (2, sample(2, 3, 5, 1)),
+            (3, sample(3, 9999, 9999, 1)),
+        ]);
+        assert_eq!(disk_rates(&previous, &current), Some([2560, 2816]));
+        assert_eq!(disk_rates(&HashMap::new(), &current), None);
+        current.insert(1, sample(1, 9, 100, 2));
+        current.insert(2, sample(22, 300, 400, 1));
+        assert_eq!(disk_rates(&previous, &current), None);
+        current.insert(1, sample(1, 10, 20, 2));
+        assert_eq!(disk_rates(&previous, &current), Some([0, 0]));
     }
 }

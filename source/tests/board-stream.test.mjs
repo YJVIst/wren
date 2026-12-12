@@ -21,19 +21,20 @@ test('duplicates, array replacement, empty boards, and missing baselines',()=>{
 
 test('sample appends match window eviction for both audiences, null clears only disk, and reject a missing base',()=>{
  const sequence=50,stamps=Array.from({length:48},(_,i)=>({at:(i+1)*3000}));
- const node={id:'a',sampleSequence:sequence,sampleTimeline:stamps,history:Array(48).fill(2),diskActivityHistory:[4]};
+ const node={id:'a',sampleSequence:sequence,sampleTimeline:stamps,history:Array(48).fill(2),diskRateHistory:[[4,8]]};
  for(const admin of [false,true]){
   const path=admin?['public','sampleSequence']:['sampleSequence'];
   const original={nodes:[admin?{public:node,notes:'keep'}:node]};
-  const frame={patch:[['a',[[path,52,50,[[147000,2,null],[150000,2,0,true]]]]]]};
+  const frame={patch:[['a',[[path,52,50,[[147000,2,null],[150000,2,null,true,[0,3072]]]]]]]};
   const merged=mergeBoard(original,frame),row=merged.nodes[0].public??merged.nodes[0];
-  assert.deepEqual(row.diskActivityHistory,[0]);assert.deepEqual(row.sampleTimeline,[...stamps.slice(2),{at:147000},{at:150000,gap:true}]);
+  assert.deepEqual(row.diskRateHistory,[[0,3072]]);assert.deepEqual(row.sampleTimeline,[...stamps.slice(2),{at:147000},{at:150000,gap:true}]);
   assert.deepEqual(row.history,node.history);assert.equal(node.sampleSequence,50);
   assert.deepEqual(mergeBoard(merged,frame),merged);
   assert.throws(()=>mergeBoard(merged,{patch:[['a',[[path,54,53,[[153000,1,0]]]]]]}));
   assert.throws(()=>mergeBoard(merged,{patch:[['a',[[path,53,52,[[149999,1,0]]]]]]}));
+  assert.throws(()=>mergeBoard(merged,{patch:[['a',[[path,53,52,[[153000,0,null,false,[-1,1]]]]]]]}));
   const clear=mergeBoard(merged,{patch:[['a',[[path,53,52,[[153000,0,null]]]]]]}).nodes[0];
-  assert.equal('diskActivityHistory' in (clear.public??clear),false);
+  assert.equal('diskRateHistory' in (clear.public??clear),false);
  }
 });
 
@@ -59,8 +60,8 @@ test('WSS delivers a snapshot and compact changes, and tears down on permission 
  t.after(close);
  const socket=sockets[0];assert.equal(socket.url,'wss://test.example:8443/api/admin/board-ws');
  socket.sendFrame('snapshot',{nodes:[{public:{id:'a',sampleSequence:1,sampleTimeline:[{at:123}],history:[5]}}]});
- socket.sendFrame('delta',{patch:[['a',[[['public','sampleSequence'],2,1,[[456,6,0]]]]]]});
- assert.deepEqual(board.nodes[0].public.history,[5,6]);assert.deepEqual(board.nodes[0].public.diskActivityHistory,[0]);
+ socket.sendFrame('delta',{patch:[['a',[[['public','sampleSequence'],2,1,[[456,6,null,false,[12,0]]]]]]]});
+ assert.deepEqual(board.nodes[0].public.history,[5,6]);assert.deepEqual(board.nodes[0].public.diskRateHistory,[[12,0]]);
  socket.sendFrame('ping',1);socket.sendFrame('denied',{status:401});
  assert.equal(denied.status,401);assert.equal(socket.closed,true);assert.equal(failures,0);
 });
