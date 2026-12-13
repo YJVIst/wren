@@ -43,7 +43,16 @@ const locationLabel=node=>node.country.endsWith(node.city)?node.country:node.cou
 function diskTotal(node){return {total:node.disks.reduce((sum,d)=>sum+d.total,0),used:node.disks.every(d=>finite(d.used))?node.disks.reduce((sum,d)=>sum+d.used,0):null};}
 function statusBadge(node){const badge=el('span','status-badge'+(node.online?'':' is-offline'));badge.append(el('i','status-dot '+(node.online?'online':'offline')),document.createTextNode(node.pending?'待接入':node.online?'在线':'离线'));return badge;}
 function meter(value,label){if(!finite(value)){const missing=el('div','metric-meter offline-meter');missing.setAttribute('role','img');missing.setAttribute('aria-label',label+'暂无数据');return missing;}const m=el('meter','metric-meter'+(value>=85?' warning':''));m.min=0;m.max=100;m.value=value;m.setAttribute('aria-label',label);m.setAttribute('aria-valuetext',value.toFixed(1)+'%');return m;}
-function resource(label,kind,values,online=true){const box=el('div','resource-block');const heading=el('span','metric-label');heading.append(icon(kind),document.createTextNode(label));const value=el('div','resource-value');value.append(document.createTextNode(online?display(values?.used):'—'),el('span','resource-total',values?.total>0?'/ '+display(values.total)+' GiB':''));const ratio=online&&values?percent(values.used,values.total):null;box.append(heading,value,meter(ratio,label+'使用率'));const caption=el('div','resource-caption');caption.append(el('span','',finite(ratio)?ratio.toFixed(1)+'%':online?'未启用':'暂无数据'),el('span','','已用 / 总量'));box.append(caption);return box;}
+function boardResource(label,kind){
+ const row=el('div','resource-block'),heading=el('div','metric-label'),ratio=el('span','resource-ratio');
+ heading.append(icon(kind),document.createTextNode(label),ratio);
+ const usage=el('div','resource-value'),value=document.createTextNode(''),total=el('span','resource-total');
+ usage.append(el('span','sr-only','已用 / 总量 '),value,total);
+ const track=el('div','board-meter'),bar=el('i');
+ track.setAttribute('role','meter');track.setAttribute('aria-label',label+'使用率');track.append(bar);
+ row.append(heading,usage,track);
+ return {row,bar,track,value,total,ratio};
+}
 function openButton(node,cls,text){const b=el('button',cls,text);b.type='button';b.dataset.node=node.id;b.setAttribute('aria-label',`查看 ${node.name} 详情`);b.addEventListener('click',()=>openDetail(node.id));return b;}
 const environmentNames = new Map(Object.entries({
  physical:'物理机', unknown:'未识别', 'vm-other':'虚拟机（类型未知）', 'container-other':'容器（类型未知）',
@@ -59,15 +68,15 @@ function environmentLabel(id){
 function coreCount(node){
  return (node.cores||'—')+' vCPU';
 }
-function environmentRow(node){
- const row=el('p','node-environment');
- row.append(el('span','','运行环境'),el('span','environment-value',environmentLabel(node.virtualization)));
- return row;
-}
-function systemRow(node){
- const row=el('p','node-environment node-system');
- row.append(el('span','','操作系统'),el('span','system-value',node.system||'待上报'));
- return row;
+function specifications(node){
+ const specs=el('div','node-specs'),hardware=el('p','hardware-row'),model=el('span','cpu-model',node.cpuModel);
+ model.title=node.cpuModel;hardware.append(icon('cpu'),model,el('span','core-count',coreCount(node)));
+ const system=el('p','node-system'),environment=el('span','node-environment');
+ environment.append(el('span','sr-only','运行环境 '),el('span','environment-value',environmentLabel(node.virtualization)));
+ system.append(icon('server'),el('span','sr-only','操作系统 '),el('span','system-value',node.system||'待上报'),environment);
+ system.title=[node.system||'待上报',environmentLabel(node.virtualization)].join(' · ');
+ specs.append(hardware,system);
+ return specs;
 }
 function makeCard(node){
  const article=el('article','server-card'+(node.online?'':' is-offline'));
@@ -75,18 +84,23 @@ function makeCard(node){
  const heading=el('div','card-heading'),flagWrap=el('span','flag-wrap');
  flagWrap.append(flag(node.code));
  const identity=el('div','node-identity'),title=el('h2','node-title');
- title.id='title-'+node.id;title.append(openButton(node,'',node.name));
- identity.append(title,el('p','node-location',locationLabel(node)));
- if(node.group||node.pinned)identity.append(el('p','node-group',(node.pinned?'置顶 · ':'')+(node.group||'未分组')));
- const badges=el('div','node-badges');badges.append(statusBadge(node),el('span','latency-badge'));
+ const name=openButton(node,'',node.name);
+ name.title=node.name;title.id='title-'+node.id;title.append(name);
+ const headline=el('div','node-headline'),location=el('p','node-location',locationLabel(node));
+ headline.append(title,statusBadge(node));
+ if(node.group||node.pinned){
+  const group=(node.pinned?'置顶 · ':'')+(node.group||'未分组');
+  location.append(el('span','node-group',group));
+  location.title=locationLabel(node)+' · '+group;
+ }else location.title=locationLabel(node);
+ identity.append(headline,location);
+ const badges=el('div','node-badges');badges.append(el('span','latency-badge'),icon('arrow'));
  heading.append(flagWrap,identity,badges);
- const hardware=el('div','hardware-row'),model=el('span','cpu-model',node.cpuModel);
- model.title=node.cpuModel;hardware.append(icon('cpu'),model,el('span','core-count',coreCount(node)));
  const content=el('div','card-metrics'),footer=el('div','card-footer');
  const up=el('span','uptime'),availability=el('span','report-rate');
  const uptime=node.online?'运行 '+node.uptime:node.pending?'等待首次上报':'最后上报 '+node.lastSeenMinutes+' 分钟前';
  up.append(icon('clock'),document.createTextNode(uptime));patchReportRate(availability,node);
- footer.append(up,availability);article.append(heading,hardware,environmentRow(node),systemRow(node),content,footer);
+ footer.append(up,availability);article.append(heading,specifications(node),content,footer);
  patchLatencyBadge(article.querySelector('.latency-badge'),node);admin?.decorateCard(article,node);
  article.addEventListener('click',event=>{
   if(event.defaultPrevented||event.target.closest('button,a,select,option,input,textarea,label,[contenteditable]'))return;
@@ -156,14 +170,8 @@ function buildMetrics(view){
  amount.append(label,value);
  const chart=el('div',node.online?'sparkline live-chart':'sparkline-offline',node.online?'':'等待重新连接');
  const strip=el('div','chart-strip');if(node.online)chart.append(strip);cpu.append(amount,chart);
- const grid=el('div','resource-grid'),resources=[];
- for(const [label,kind] of [['内存','memory'],['磁盘','disk']]){
-  const row=resource(label,kind,{used:0,total:1},node.online);
-  const track=el('div','board-meter'),bar=el('i');track.append(bar);
-  track.setAttribute('role','meter');track.setAttribute('aria-label',label+'使用率');
-  row.querySelector('.metric-meter').replaceWith(track);
-  resources.push({row,bar,track,value:row.querySelector('.resource-value').firstChild,total:row.querySelector('.resource-total'),ratio:row.querySelector('.resource-caption span')});grid.append(row);
- }
+ const grid=el('div','resource-grid'),resources=[boardResource('内存','memory'),boardResource('磁盘','disk')];
+ for(const resource of resources)grid.append(resource.row);
  const swapLabel=el('span','swap-label'),swapRow=el('div','memory-swap'),swap=el('span','swap-usage');
  swapLabel.append(icon('swap'),document.createTextNode('Swap'));swapRow.append(swapLabel,swap);
  resources[0].row.classList.add('memory-resource');resources[0].row.append(swapRow);
@@ -337,6 +345,7 @@ function patchCard(view,n,record){
  patchReportRate(view.availability,n);
  if(old.system!==n.system)setText(view.system,n.system||'待上报');
  if(old.virtualization!==n.virtualization)setText(view.environment,environmentLabel(n.virtualization));
+ if(old.system!==n.system||old.virtualization!==n.virtualization)view.system.parentElement.title=[n.system||'待上报',environmentLabel(n.virtualization)].join(' · ');
  if(old.latencyMs!==n.latencyMs)patchLatencyBadge(view.latency,n);
  if(old.uptime!==n.uptime||old.lastSeenMinutes!==n.lastSeenMinutes){
   const text=n.online?'运行 '+n.uptime:n.pending?'等待首次上报':'最后上报 '+n.lastSeenMinutes+' 分钟前';
@@ -372,12 +381,29 @@ function syncCards(list){
 function filtered(){const q=state.query.normalize('NFKC').toLocaleLowerCase();const list=nodes.filter(n=>(state.status==='all'||(state.status==='online')===n.online)&&(state.country==='all'||n.country===state.country)&&(state.group==='all'||'g:'+n.group===state.group)&&(!q||[n.name,n.group,n.country,n.city,n.cpuModel,n.arch].join(' ').normalize('NFKC').toLocaleLowerCase().includes(q)));if(state.sort==='cpu')list.sort((a,b)=>(b.online?b.cpu:-1)-(a.online?a.cpu:-1));if(state.sort==='memory')list.sort((a,b)=>(b.online?percent(b.memory.used,b.memory.total):-1)-(a.online?percent(a.memory.used,a.memory.total):-1));if(state.sort==='name')list.sort((a,b)=>a.name.localeCompare(b.name));if(state.sort==='default')list.sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned)||(a.order||0)-(b.order||0));return list;}
 const boardPager=createPager(el,()=>{render();$('#server-grid').scrollIntoView({block:'start'});},60,'服务器看板');
 $('#server-grid').after(boardPager.root);
-function render(){const focused=document.activeElement;const focusedId=focused?.dataset?.node;const focusedClass=focused?.className;const list=filtered(),range=boardPager.range(list.length);syncCards(list.slice(range.start,range.end));$('#empty-state').hidden=list.length!==0;$('#server-grid').hidden=list.length===0;$('#result-count').textContent=list.length===nodes.length?'全部 '+list.length+' 台服务器':'显示 '+list.length+' / '+nodes.length+' 台服务器';$('#empty-description').textContent=state.query?'未找到与“'+state.query+'”匹配的节点。':'这个地区暂时没有符合条件的服务器。';for(const b of document.querySelectorAll('[data-status]')){const active=b.dataset.status===state.status;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));}if(focusedId&&!focused.isConnected){const restore=Array.from(document.querySelectorAll('[data-node]')).find(b=>b.dataset.node===focusedId&&b.className===focusedClass);restore?.focus({preventScroll:true});}}
+function render(){
+ const focused=document.activeElement,focusedId=focused?.dataset?.node,focusedClass=focused?.className;
+ const list=filtered(),range=boardPager.range(list.length);
+ syncCards(list.slice(range.start,range.end));
+ $('#empty-state').hidden=list.length!==0;$('#server-grid').hidden=list.length===0;
+ const filtering=!!state.query||state.country!=='all'||state.group!=='all'||state.status!=='all';
+ $('.list-caption').classList.toggle('sr-only',!filtering||!list.length);
+ $('#reset-board').hidden=!filtering||!list.length;
+ setText($('#result-count'),filtering?'显示 '+list.length+' / '+nodes.length+' 台服务器':'全部 '+nodes.length+' 台服务器');
+ $('#empty-description').textContent=state.query?'未找到与“'+state.query+'”匹配的节点。':'当前筛选条件下没有服务器。';
+ for(const b of document.querySelectorAll('[data-status]')){
+  const active=b.dataset.status===state.status;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));
+ }
+ if(focusedId&&!focused.isConnected){
+  const restore=Array.from(document.querySelectorAll('[data-node]')).find(b=>b.dataset.node===focusedId&&b.className===focusedClass);
+  restore?.focus({preventScroll:true});
+ }
+}
 function applyTheme(theme){document.documentElement.dataset.theme=theme;$('#theme-toggle').setAttribute('aria-label',theme==='dark'?'切换到浅色主题':'切换到深色主题');$('#theme-toggle').replaceChildren(icon(theme==='dark'?'sun':'moon'));try{localStorage.setItem('vistart-probe-theme',theme);}catch{}}
 let storedTheme;try{storedTheme=localStorage.getItem('vistart-probe-theme');}catch{}
 applyTheme(['light','dark'].includes(storedTheme)?storedTheme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
 $('#theme-toggle').addEventListener('click',()=>applyTheme(document.documentElement.dataset.theme==='dark'?'light':'dark'));
-for(const [selector,name]of [['.search-icon','search'],['.region-icon','globe'],['.sort-icon','sort'],['.empty-icon','search'],['#dialog-close','close']])$(selector).replaceChildren(icon(name));
+for(const [selector,name]of [['.search-icon','search'],['.region-icon','globe'],['.group-icon','grid'],['.sort-icon','sort'],['.empty-icon','search'],['#dialog-close','close']])$(selector).replaceChildren(icon(name));
 for(const elem of document.querySelectorAll('.select-chevron'))elem.replaceChildren(icon('chevron'));
 for(const country of [...new Set(nodes.map(n=>n.country))]){const opt=el('option','',country);opt.value=country;$('#country-filter').append(opt);}
 for(const button of document.querySelectorAll('[data-status]'))button.addEventListener('click',()=>{state.status=button.dataset.status;boardPager.reset();render();});
@@ -385,7 +411,13 @@ $('#search').addEventListener('input',event=>{state.query=event.target.value.tri
 $('#country-filter').addEventListener('change',event=>{state.country=event.target.value;boardPager.reset();render();});
 $('#group-filter').addEventListener('change',event=>{state.group=event.target.value;boardPager.reset();render();});
 $('#sort').addEventListener('change',event=>{state.sort=event.target.value;boardPager.reset();render();});
-$('#clear-filters').addEventListener('click',()=>{state.query='';state.status='all';state.country='all';state.group='all';$('#group-filter').value='all';state.sort='default';$('#search').value='';$('#country-filter').value='all';$('#sort').value='default';boardPager.reset();render();$('#search').focus();});
+function clearFilters(){
+ state.query='';state.status='all';state.country='all';state.group='all';state.sort='default';
+ $('#group-filter').value='all';$('#search').value='';$('#country-filter').value='all';$('#sort').value='default';
+ boardPager.reset();render();$('#search').focus();
+}
+$('#clear-filters').addEventListener('click',clearFilters);
+$('#reset-board').addEventListener('click',clearFilters);
 function patchMeter(parent,value,label,missingLabel=label+'暂无数据'){
  let track=parent.querySelector('.metric-meter');
  if(!track||((track.tagName==='METER')!==finite(value))){
@@ -583,8 +615,7 @@ function applyData(list,site,preview,themeRevision){
  }));
  if(!layoutUnchanged){
   const online=nodes.filter(n=>n.online).length,offline=nodes.length-online;
-  $('#node-total').textContent=nodes.length;$('#online-total').textContent=online;$('#offline-total').textContent=offline;
-  for(const [key,count]of [['all',nodes.length],['online',online],['offline',offline]])document.querySelector('[data-status="'+key+'"] span').textContent=count;
+  setText($('#node-total'),String(nodes.length));setText($('#online-total'),String(online));setText($('#offline-total'),String(offline));
   const countries=[...new Set(nodes.map(n=>n.country))],groups=[...new Set(nodes.map(n=>n.group||''))].sort();
   updateFilterOptions($('#country-filter'),countries,'全部地区','');
   updateFilterOptions($('#group-filter'),groups,'全部分组','g:');
@@ -595,6 +626,7 @@ function applyData(list,site,preview,themeRevision){
  const mixed=preview&&list.some(n=>!n.demo);
  const label=mixed?'实时与演示节点':preview?'界面预览':'实时监控';
  if($('.demo-label').textContent!==label){
+  $('.demo-label').classList.toggle('live',!preview||mixed);
   $('.demo-label').replaceChildren(el('span'),document.createTextNode(label));
   $('.footer>span').replaceChildren(el('span','footer-dot'),document.createTextNode(mixed?'真实节点由 Agent 上报，演示节点使用模拟数据':preview?'演示数据 · 尚未接入 Agent':'监测数据由 Agent 实时上报'));
  }
@@ -609,7 +641,7 @@ function applyData(list,site,preview,themeRevision){
   if(current)showDetail(current);else $('#node-dialog').close();
  }
 }
-const hooks={el,icon,flag,reconnectBoard:restartBoard,setData:applyData,setSite:applySite,onBoardOpen:render,onLogout:()=>{restartBoard();$('#node-dialog').close();$('#dialog-content').replaceChildren();nodes.splice(0);render();},onLoadError:(message,denied)=>{$('#server-grid').removeAttribute('aria-busy');if(!denied&&nodes.length){setText($('.demo-label'),'重新连接中');return;}$('#node-dialog').close();$('#dialog-content').replaceChildren();nodes.splice(0);syncCards([]);$('#server-grid').hidden=true;$('#empty-state').hidden=false;$('#empty-description').textContent=message;$('.demo-label').textContent='连接中断';}};
+const hooks={el,icon,flag,reconnectBoard:restartBoard,setData:applyData,setSite:applySite,onBoardOpen:render,onLogout:()=>{restartBoard();$('#node-dialog').close();$('#dialog-content').replaceChildren();nodes.splice(0);render();},onLoadError:(message,denied)=>{$('#server-grid').removeAttribute('aria-busy');if(!denied&&nodes.length){setText($('.demo-label'),'重新连接中');return;}$('#node-dialog').close();$('#dialog-content').replaceChildren();nodes.splice(0);syncCards([]);$('.list-caption').classList.add('sr-only');$('#reset-board').hidden=true;$('#server-grid').hidden=true;$('#empty-state').hidden=false;$('#empty-description').textContent=message;$('.demo-label').textContent='连接中断';}};
 let session, sessionRead, adminLoad, publicRead, retryAt=0;
 function readSession(){
  if(!sessionRead){

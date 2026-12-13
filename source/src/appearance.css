@@ -7,15 +7,7 @@
 .custom-brand-icon{width:100%;height:100%;object-fit:contain;border-radius:inherit}.brand-mark.has-custom-icon{background:transparent;box-shadow:none;border-color:transparent;padding:0}
 html[data-appearance=default][data-theme=dark]{--theme-button-text:#16262b}
 .primary-button{background:var(--theme-button-color,var(--accent));color:var(--theme-button-text,#fff)}
-/* Equal card heights and Swap next to memory. */
-.server-grid{align-items:stretch;grid-auto-rows:1fr}
-.server-card{height:100%;display:flex;flex-direction:column}
-.server-card .card-heading{min-height:61px;align-items:flex-start}
-.server-card .node-title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.server-card .node-title button{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
-.server-card .node-location,.server-card .node-group{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.server-card .card-metrics{display:flex;flex-direction:column;flex:1;min-height:0}
-.server-card .resource-grid{min-height:112px;align-items:start}
-.server-card .network-block{margin-top:auto;container-type:inline-size;padding-top:10px}
+
 .network-values.compact{grid-template-columns:minmax(0,1fr);gap:5px;margin-top:8px}
 .compact .network-direction{display:grid;grid-template-columns:minmax(0,1fr) clamp(110px,39%,134px);gap:8px;align-items:baseline}
 .compact .network-rate,.compact .network-total{display:flex;align-items:baseline;white-space:nowrap}
@@ -40,30 +32,47 @@ html[data-appearance=default][data-theme=dark]{--theme-button-text:#16262b}
  .compact .network-rate dt{min-width:35px}
  .compact .network-rate dd{font-size:12px}
 }
-.server-card .card-footer{flex:none}
-.memory-swap,.disk-rates{margin-top:7px;padding-top:8px;border-top:1px dashed var(--line);color:var(--quiet)}
-.memory-swap{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:3px 5px;font-size:9px;line-height:1.4}
-.disk-rates{container-type:inline-size;min-width:0;font-size:12px;line-height:1.25}
+/* A wide card can put each transfer direction directly below a capacity column. */
+.server-card .network-block{margin-top:auto;container-type:inline-size;padding-top:12px}
+.network-block .network-selector{font-size:12px;padding:4px 10px;min-height:28px;border-radius:8px;appearance:auto;text-overflow:ellipsis}
+.network-block .system-counts{border-top:1px solid var(--line);padding:12px 0;margin-top:13px}
+@container (min-width:305px){
+ .network-block .compact .network-rate dt,.network-block .compact .network-total,.network-block .system-counts dt{font-size:12px}
+ .network-block .compact .network-rate dt{min-width:54px}
+ .network-block .compact .network-rate dd{font-size:15px}
+ .network-block .compact .network-direction{grid-template-columns:minmax(0,1fr) minmax(120px,38%)}
+}
+@container (min-width:445px){
+ .network-block .network-values.compact{grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(16px,6cqi,34px);margin-top:12px}
+ .network-block .compact .network-direction{display:block}
+ .network-block .compact .network-rate dd{font-size:17px;font-weight:550}
+ .network-block .compact .network-total{margin-top:3px;justify-content:flex-start}
+ .network-block .compact .network-total dt{min-width:49px}
+ .network-block .system-counts dd{font-size:15px}
+}
+.memory-swap,.disk-rates{margin-top:12px;color:var(--quiet)}
+.memory-swap{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;align-content:center;gap:5px;font-size:clamp(10px,3.1cqi,12px);line-height:1.4}
+.disk-rates{container-type:inline-size;display:grid;align-items:center;min-width:0;font-size:clamp(11px,3.1cqi,13px);font-variant-numeric:tabular-nums;line-height:1.25}
 .disk-readings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;white-space:nowrap}
 .disk-readings>span{display:flex;align-items:baseline;gap:3px}
+.disk-rates .disk-readings>span>span{color:var(--text);font-weight:500}
 .disk-rate-detail{column-gap:6px;border-top:1px solid var(--line);padding-top:13px;font-size:12px}
 .disk-rate-detail .disk-readings{flex:1;min-width:min(100%,220px);max-width:248px;gap:8px;margin-inline-start:auto}
-@container (max-width:170px){.disk-readings{font-size:11px}}
-@container (max-width:154px){
- .disk-readings{font-size:clamp(9px,8.5cqi,12px);gap:2px;padding-bottom:6px;line-height:1.2}
+@container (max-width:192px){.disk-readings{font-size:11px}}
+@container (max-width:170px){
+ .disk-readings{font-size:clamp(9px,7.4cqi,12px);gap:2px;line-height:1.2}
  .disk-readings>span{flex-direction:column;gap:1px}
 }
-.memory-swap .swap-label{font-size:9px;flex:none}.memory-swap .swap-label svg{width:10px;height:10px}
-.memory-swap>.metric-meter{--track:var(--edge);grid-column:1/-1;min-width:0;margin-top:0;height:4px}
+.memory-swap .swap-label{flex:none}.memory-swap .swap-label svg{width:10px;height:10px}
+.memory-swap>.metric-meter{grid-column:1/-1;min-width:0;margin-top:0;height:4px}
 .memory-swap>.metric-meter::-webkit-meter-bar{height:4px;background:transparent}
 .memory-swap .swap-usage{font-variant-numeric:tabular-nums;text-align:right;overflow-wrap:anywhere}
-@media(max-width:600px){.memory-swap,.memory-swap .swap-label{font-size:10px}.server-card .resource-grid{min-height:116px}}
+@container (max-width:305px){.memory-swap .swap-label svg{display:none}}
 
 .metric-meter:not(.warning)::-webkit-meter-optimum-value{background:var(--chart)}
 .metric-meter:not(.warning)::-moz-meter-bar{background:var(--chart)}
 
 .footer{flex-wrap:wrap;gap:12px}
-
 
 /* Metric colors already advance in small RGB steps; no overlapping per-element transitions. */
 html[data-theme-package]:not([data-theme-package=""]){--terminal-surface:var(--glass-strong)}
