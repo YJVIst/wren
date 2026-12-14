@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {matchesServer,duration,currentAddress,reportedAddressRows} from '../src/server-management.mjs';
+import {createRowDrag,dropIndex,movedOrder,matchesServer,duration,currentAddress,reportedAddressRows} from '../src/server-management.mjs';
 const at=Date.parse('2026-10-08T00:00:00Z'),defaults={status:'all',query:'',group:null,provider:null,expiry:'all'};
 const server={public:{name:'London 节点',online:true,group:'生产'},providerName:'Example Cloud',ip:'2001:db8::9',expiresAt:new Date(at+86400000).toISOString()};
 test('admin filters combine status search group provider and expiry',()=>{
@@ -48,4 +48,51 @@ test('reported egress addresses survive peer and DNS precedence and can be searc
  assert.equal(currentAddress({...r,detectedIPs:{ipv4:'192.0.2.8'}}),'IPv4 192.0.2.8');
  assert.equal(currentAddress({...r,detectedIPs:undefined}),'192.0.2.9');
  assert.deepEqual(reportedAddressRows({detectedIP:'192.0.2.1'}),[['上报 IP','192.0.2.1']]);
+});
+
+test('drag reorders the full list without changing adjacent pages or the input',()=>{
+ const ids=Array.from({length:110},(_,i)=>'node-'+i);
+ const moved=movedOrder(ids,'node-51','node-54');
+ assert.deepEqual(moved.slice(50,56),['node-50','node-52','node-53','node-54','node-51','node-55']);
+ assert.deepEqual(moved.slice(0,50),ids.slice(0,50));
+ assert.deepEqual(moved.slice(100),ids.slice(100));
+ assert.equal(ids[51],'node-51');
+ assert.deepEqual(movedOrder(moved,'node-51','node-52'),ids);
+});
+test('dragging to the same row or a missing row cannot submit an order',()=>{
+ for(const [source,target] of [['a','a'],['a','missing'],['missing','b']]){
+  assert.equal(movedOrder(['a','b'],source,target),null);
+ }
+});
+
+test('drag preview crosses half of each adjacent row regardless of its height',()=>{
+ const slots=[{top:0,bottom:80,middle:40},{top:80,bottom:230,middle:155},{top:230,bottom:290,middle:260}];
+ assert.equal(dropIndex(slots,0,74),0);
+ assert.equal(dropIndex(slots,0,75),1);
+ assert.equal(dropIndex(slots,0,180),2);
+ assert.equal(dropIndex(slots,2,-74),2);
+ assert.equal(dropIndex(slots,2,-75),1);
+ assert.equal(dropIndex(slots,2,-190),0);
+ assert.equal(dropIndex(slots,1,0),1);
+ assert.equal(dropIndex(slots,1,30),2);
+ assert.equal(dropIndex(slots,1,-40),0);
+});
+
+test('a pending order blocks live repaints and duplicate moves until the save settles',async()=>{
+ const grip=Object.assign(new EventTarget(),{setAttribute(){}});
+ const row=Object.assign(new EventTarget(),{dataset:{id:'a'},nextElementSibling:{dataset:{id:'b'}}});
+ const moves=[];
+ let finish;
+ const pending=new Promise(resolve=>{finish=resolve;});
+ const drag=createRowDrag({el:()=>grip,move:(id,target)=>{moves.push([id,target]);return pending;}});
+ drag.bind(row,{append(){}},server);
+ const down=()=>grip.dispatchEvent(Object.assign(new Event('keydown'),{altKey:true,key:'ArrowDown'}));
+ assert.equal(drag.busy,false);
+ down();
+ assert.equal(drag.busy,true);
+ down();
+ assert.deepEqual(moves,[['a','b']]);
+ finish();
+ await pending;
+ assert.equal(drag.busy,false);
 });

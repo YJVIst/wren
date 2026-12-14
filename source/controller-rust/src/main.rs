@@ -33,6 +33,7 @@ mod theme;
 mod tmux_stream;
 mod updates;
 mod web;
+mod weekly;
 use crate::{core::*, model::*};
 use std::{
     fs::{File, OpenOptions},

@@ -382,6 +382,7 @@ pub struct Shared {
     pub http: reqwest::Client,
 }
 pub struct Inner {
+    pub weekly: crate::weekly::Store,
     pub board_feeds: [crate::board_stream::Feed; 4],
     pub board_clients: HashMap<String, usize>,
     pub notebook: crate::notebook::Book,
@@ -506,6 +507,7 @@ impl App {
         let mut ops = crate::operations::load(&dir)?;
         crate::operations::prune_removed_nodes(&mut ops, &data.nodes);
         let inner = Inner {
+            weekly: crate::weekly::Store::load(&dir, &data.nodes, now()),
             board_feeds: Default::default(),
             board_clients: HashMap::new(),
             notebook,
@@ -647,6 +649,9 @@ impl App {
                 ApiError::internal()
             }
         })?;
+        if data.nodes.len() < i.data.nodes.len() {
+            i.weekly.retain_nodes(&data.nodes);
+        }
         i.data = data;
         i.cache = None;
         i.admin_cache = None;

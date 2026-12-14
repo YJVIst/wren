@@ -208,6 +208,18 @@ async fn api(
         if c.path == "/api/admin/terminal-route" && c.method == "POST" {
             return crate::diagnostics::api(app.clone(), c, bytes);
         }
+        if c.method == "GET" {
+            for (prefix, admin) in [
+                ("/api/public/history/", false),
+                ("/api/admin/history/", true),
+            ] {
+                if let Some(id) = c.path.strip_prefix(prefix)
+                    && valid_id(id)
+                {
+                    return crate::weekly::reply(&app, &c, id, admin);
+                }
+            }
+        }
         dispatch(&app, &c, &zeroize::Zeroizing::new(bytes))
     };
     crate::web::secure(
@@ -333,6 +345,7 @@ pub async fn serve(app: App, listen: SocketAddr) -> Result<(), &'static str> {
         .with_state(app.clone());
     let slots = Arc::new(Semaphore::new(256));
     let mut tasks = JoinSet::new();
+    let weekly = tokio::spawn(crate::weekly::persist(app.clone()));
     let availability = tokio::spawn(crate::availability::observe(app.clone()));
     telegram::start(&app);
     crate::file_sessions::start(&app);
@@ -394,6 +407,7 @@ pub async fn serve(app: App, listen: SocketAddr) -> Result<(), &'static str> {
     }
     app.0.stop.cancel();
     let _ = availability.await;
+    let _ = weekly.await;
     tasks.abort_all();
     while tasks.join_next().await.is_some() {}
     Ok(())

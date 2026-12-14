@@ -1,11 +1,11 @@
 import {createNotebook} from './notebook.mjs';
 import {domainBindings} from './domain-bindings.mjs';
-import {createServerManagement,currentAddress,reportedAddressRows} from './server-management.mjs';
+import {createRowDrag,movedOrder,createServerManagement,currentAddress,reportedAddressRows,updateInventory} from './server-management.mjs';
 import {showThemes} from './themes.mjs';
 import {endAppearancePreview} from './appearance.mjs';
 import {setupLeaseFields,leaseInput,money,cycleLabel,showBilling} from './billing.mjs';
 import {createInspectorUI} from './inspector.mjs';
-import {createOperations} from './operations.mjs';
+import {createOperations,verificationPassword} from './operations.mjs';
 import {authenticatorCanvas} from './authenticator.mjs';
 import {countries as allCountries} from './countries.mjs';
 import {createRenewalUI,formatExpiry,localExpiry} from './renewals.mjs';
@@ -17,7 +17,7 @@ export function initAdmin(hooks,session){
  const countries=Object.fromEntries([['OTHER','待识别'],...allCountries.map(c=>[c.code,c.name])]);
  const labels={login_captcha_changed:'修改登录图形验证码',enrollment_issued:'生成一次性接入命令',enrollment_claimed:'领取 Agent 接入配置',theme_updated:'修改站点主题',node_renewal_stopped:'停止服务器续费提醒',node_renewed:'确认服务器续费',file_read:'查看远程文件',file_saved:'保存远程文件',telegram_updated:'修改 Telegram 设置',telegram_test:'测试 Telegram 通知',telegram_sent:'Telegram 通知已发送',telegram_failed:'Telegram 通知发送失败',login:'管理员登录',login_failed:'登录验证失败',logout:'管理员退出',node_created:'添加服务器',node_updated:'更新服务器',node_deleted:'移除服务器',deploy_started:'开始部署',deploy_done:'部署完成',deploy_failed:'部署失败',ssh_host_trusted:'信任主机',ssh_host_replaced:'更新 SSH 主机指纹',terminal_opened:'连接 SSH',terminal_closed:'关闭 SSH',real_mode_enabled:'启用真实监控',command_created:'添加常用命令',command_updated:'修改常用命令',command_deleted:'移除常用命令',command_executed:'执行常用命令',site_updated:'修改面板设置',password_changed:'修改管理员密码',username_changed:'修改管理员用户名',mfa_enable:'启用二步验证',mfa_disable:'关闭二步验证',agent_connected:'Agent 上线',agent_disconnected:'Agent 离线',deploy_started:'开始部署 Agent',deploy_completed:'Agent 部署完成'};
  function toast(text,error=false){clearTimeout(toastTimer);$('#toast').textContent=text;$('#toast').classList.toggle('is-error',error);$('#toast').hidden=false;toastTimer=setTimeout(()=>$('#toast').hidden=true,6000);}
- let draggingNode=null;
+ const drag=createRowDrag({el,move:reorder});
  let sessionEpoch=0,sessionGate=null,siteEpoch=0;
  const sessionEndpoints=new Set(['/api/session','/api/login','/api/logout','/api/admin/password','/api/admin/username','/api/admin/mfa/enable','/api/admin/mfa/disable']);
  async function api(path,method='GET',body,extra={}){
@@ -49,8 +49,13 @@ export function initAdmin(hooks,session){
  function closeDialog(id){const d=$(id);if(d?.open)d.close();}
  function wireDialog(dialog){for(const button of dialog.querySelectorAll('.dialog-dismiss')){button.replaceChildren(icon('close'));button.addEventListener('click',()=>dialog.close());}dialog.addEventListener('keydown',e=>{if(e.key!=='Tab')return;const controls=Array.from(dialog.querySelectorAll('button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')).filter(e=>e.getClientRects().length>0);const first=controls[0],last=controls.at(-1);if(!first)return;if(controls.length===1||(e.shiftKey&&document.activeElement===first)||(!e.shiftKey&&document.activeElement===last)){e.preventDefault();(e.shiftKey?last:first).focus();}});}
  for(const id of ['#login-dialog','#node-editor','#delete-dialog','#terminal-dialog','#command-editor','#terminal-paste-dialog','#renewal-dialog'])wireDialog($(id));
- function authUI(){$('#login-mfa-field').hidden=!auth.mfaRequired;$('#login-form').elements.code.required=!!auth.mfaRequired;const admin=auth.authenticated;$('#admin-badge').hidden=!admin;$('#admin-entry').setAttribute('aria-label',admin?'打开管理后台':'管理员登录');$('#admin-entry').replaceChildren(icon('settings'));}
- function loseAuth(){notebook.clear();enrollmentDialog.close();terminalUI?.close(true);inspectorUI.close();operations.clear();renewalUI.clear();sessionEpoch++;auth={authenticated:false};csrf='';records=[];commands=[];serverUI.clear();$('#command-form').reset();adminOpen=false;$('#admin-view').hidden=true;$('#admin-view').replaceChildren();$('#main-content').hidden=false;for(const p of document.querySelectorAll('.admin-ip-row'))p.remove();for(const id of ['#node-editor','#delete-dialog','#terminal-dialog','#command-editor','#terminal-paste-dialog'])closeDialog(id);$('#node-form').reset();if($('#terminal-target'))$('#terminal-target').textContent='';authUI();hooks.onLogout?.();}
+ function authUI(){$('#login-mfa-field').hidden=!auth.mfaRequired;$('#login-form').elements.code.required=!!auth.mfaRequired;const admin=auth.authenticated;
+  // A credential manager can refill even a closed login dialog on reload.
+  const loginPassword=loginForm.elements.password;
+  loginPassword.disabled=admin;
+  if(admin)loginPassword.value='';
+  $('#admin-badge').hidden=!admin;$('#admin-entry').setAttribute('aria-label',admin?'打开管理后台':'管理员登录');$('#admin-entry').replaceChildren(icon('settings'));}
+ function loseAuth(){updateOverview=null;notebook.clear();enrollmentDialog.close();terminalUI?.close(true);inspectorUI.close();operations.clear();renewalUI.clear();sessionEpoch++;auth={authenticated:false};csrf='';records=[];commands=[];serverUI.clear();$('#command-form').reset();adminOpen=false;$('#admin-view').hidden=true;$('#admin-view').replaceChildren();$('#main-content').hidden=false;for(const p of document.querySelectorAll('.admin-ip-row'))p.remove();for(const id of ['#node-editor','#delete-dialog','#terminal-dialog','#command-editor','#terminal-paste-dialog'])closeDialog(id);$('#node-form').reset();if($('#terminal-target'))$('#terminal-target').textContent='';authUI();hooks.onLogout?.();}
  let refreshQueued=false;
  function withCurrentIP(record){
   return {...record,currentIP:currentAddress(record)};
@@ -66,10 +71,11 @@ export function initAdmin(hooks,session){
    hooks.setData(publicNodes,site,result.preview,result.themeRevision);
    renewalUI.update(records);
    if(asAdmin)void operations.pollVersions();
-   if(adminOpen&&!draggingNode&&(!background||performance.now()-lastAdminPaint>=4000)){
+   if(adminOpen&&!drag.busy&&(!background||performance.now()-lastAdminPaint>=4000)){
     lastAdminPaint=performance.now();
     if(background&&activeTab==='servers')serverUI.update();
-    else if(!background||activeTab==='overview')renderAdmin();
+    else if(background&&activeTab==='overview')updateOverview?.();
+    else if(!background)renderAdmin();
     if(activeTab==='versions')operations.update();
    }
  }
@@ -169,16 +175,131 @@ export function initAdmin(hooks,session){
  $('#admin-badge').addEventListener('click',()=>openAdmin());$('.login-symbol').replaceChildren(icon('shield'));
  function button(label,cls,action,glyph){const b=el('button',cls);b.type='button';if(glyph)b.append(icon(glyph));b.append(document.createTextNode(label));b.addEventListener('click',action);return b;}
  function openAdmin(tab='overview'){if(!auth.authenticated){openLogin();return;}if(tab!==activeTab&&!notebook.leave())return;activeTab=tab;adminOpen=true;$('#main-content').hidden=true;$('#admin-view').hidden=false;renderAdmin();window.scrollTo({top:0});}
- function closeAdmin(){if(!notebook.leave())return;adminOpen=false;$('#admin-view').hidden=true;$('#main-content').hidden=false;hooks.onBoardOpen?.();window.scrollTo({top:0});}
+ function clearVerificationFields(){for(const input of document.querySelectorAll('input[data-verification]')){input.value='';input.readOnly=true;}}
+ window.addEventListener('pagehide',clearVerificationFields);
+ function closeAdmin(){if(!notebook.leave())return;clearVerificationFields();drag.cancel();adminOpen=false;$('#admin-view').hidden=true;$('#main-content').hidden=false;hooks.onBoardOpen?.();window.scrollTo({top:0});}
  $('.brand').addEventListener('click',event=>{if(adminOpen){event.preventDefault();closeAdmin();}});
- function status(record){const n=record.public;const s=el('span','status-badge'+(n.online?'':' is-offline'));s.append(el('i','status-dot '+(n.online?'online':'offline')),document.createTextNode(n.pending?'待接入':n.online?'在线':'离线'));return s;}
- function nodeName(record){const wrap=el('div','admin-node-name');const f=el('span','flag-wrap');f.append(flag(record.public.code));const name=el('div');name.append(el('strong','',record.public.name),el('small','',record.public.country));wrap.append(f,name);return wrap;}
- function nodeTable(compact=false,rows=records,{ordering=true,health=false,emptyMessage='还没有服务器，添加第一台开始监控。'}={}){const wrap=el('div','table-scroll');const table=el('table','node-table');const thead=el('thead'),head=el('tr');for(const label of compact?['服务器','SSH 地址','状态','操作']:['服务器','SSH 地址','状态',...(health?['连接信息']:[]),'公开展示','操作'])head.append(el('th','',label));thead.append(head);const body=el('tbody');for(const r of [...rows].sort((a,b)=>(a.public.order||0)-(b.public.order||0))){const tr=el('tr');tr.dataset.id=r.public.id;const name=el('td');name.append(nodeName(r));if(r.public.group||r.public.pinned)name.append(el('small','node-group',(r.public.pinned?'置顶 · ':'')+(r.public.group||'未分组')));if(!compact&&r.providerName)name.append(el('small','admin-node-provider',r.providerName));if(!compact&&ordering)addOrdering(tr,name,r);const addr=el('td','address-cell');addr.append(el('code','',r.ip),el('small','',r.username+' · '+r.port));if(r.resolvedIPs)addr.append(el('small','',r.resolvedIPs.length?'解析 IP：'+r.resolvedIPs.join('、'):'等待域名解析'));if(r.agentPeerIP)addr.append(el('small','','接入 IP：'+r.agentPeerIP));for(const [label,ip] of reportedAddressRows(r))addr.append(el('small','',label+'：'+ip));const state=el('td');state.append(status(r));if(r.expiresAt)state.append(el('small','agent-version'+(r.renewalDue?' expiry-due':''),'到期 '+formatExpiry(r.expiresAt)));if(r.agentVersion)state.append(el('small','agent-version','Agent '+r.agentVersion));if(r.deployMessage&&r.deployState!=='done')state.append(el('small','deploy-status '+r.deployState,r.deployMessage));tr.append(name,addr,state);if(health){const info=el('td');info.append(serverUI.health(r));tr.append(info);}if(!compact)tr.append(el('td','',r.visible?'公开':'仅管理员'));const ops=el('td');const buttons=el('div','row-actions');if(!r.removing)buttons.append(button('SSH','table-button',()=>openTerminal(r.public.id),'terminal'),button('运行状态','table-button',()=>inspectorUI.open(r)));if(!compact){buttons.append(button('编辑','table-button',()=>openEditor(r.public.id),'edit'),button(r.management?.action==='remove'?'重新检查移除':'移除','table-button danger-text',()=>confirmDelete(r.public.id),'trash'));}if(!compact&&r.management?.action==='remove'&&['failed','retry'].includes(r.management.state)){buttons.append(button('仅移除记录','table-button danger-text',()=>confirmDelete(r.public.id,true)));}ops.append(buttons);tr.append(ops);body.append(tr);}table.append(thead,body);wrap.append(table);if(!rows.length)wrap.append(el('p','admin-empty',emptyMessage));return wrap;}
-
- async function reorder(id,target,direction=0){const ids=[...records].sort((a,b)=>(a.public.order||0)-(b.public.order||0)).map(r=>r.public.id);const from=ids.indexOf(id),to=direction?from+direction:ids.indexOf(target);if(from<0||to<0||to>=ids.length||from===to)return;ids.splice(from,1);ids.splice(to,0,id);try{await api('/api/admin/node-order','POST',{ids});await refresh();toast('顺序已保存');}catch(e){toast(e.message,true);}}
- function addOrdering(tr,cell,r){const controls=el('div','node-ordering');for(const [text,dir]of [['↑',-1],['↓',1]]){const b=button(text,'table-button',()=>reorder(r.public.id,null,dir));b.setAttribute('aria-label',(dir<0?'上移 ':'下移 ')+r.public.name);controls.append(b);}cell.append(controls);tr.draggable=true;tr.addEventListener('dragstart',e=>{draggingNode=r.public.id;e.dataTransfer.setData('text/plain',draggingNode);e.dataTransfer.effectAllowed='move';tr.classList.add('is-dragging');});tr.addEventListener('dragend',()=>{draggingNode=null;tr.classList.remove('is-dragging');});tr.addEventListener('dragover',e=>{if(draggingNode){e.preventDefault();e.dataTransfer.dropEffect='move';}});tr.addEventListener('drop',e=>{e.preventDefault();const id=draggingNode;draggingNode=null;if(id)reorder(id,r.public.id);});}
+ function status(record){const n=record.public;const s=el('span','status-badge'+(n.pending?' is-pending':n.online?'':' is-offline'));s.append(el('i','status-dot '+(n.online?'online':'offline')),document.createTextNode(n.pending?'待接入':n.online?'在线':'离线'));return s;}
+ function nodeName(r,compact){
+  const n=r.public,wrap=el('div','admin-node-name'),f=el('span','flag-wrap'),name=el('div');
+  const emblem=flag(n.code);emblem.setAttribute('draggable','false');f.append(emblem);
+  name.append(el('strong','',n.name),el('small','inventory-group',[n.pinned?'置顶':'',n.country,n.group].filter(Boolean).join(' · ')));
+  if(!compact)name.append(el('small','admin-node-provider',[r.providerName,r.visible?'公开':'仅管理员'].filter(Boolean).join(' · ')));
+  wrap.append(f,name);return wrap;
+ }
+ function serverAddress(r,compact){
+  const cell=el('td','address-cell');
+  const addresses=reportedAddressRows(r);
+  if(r.agentPeerIP)addresses.unshift(['接入 IP',r.agentPeerIP]);
+  if(r.resolvedIPs)addresses.unshift(['解析 IP',r.resolvedIPs.join('、')||'等待域名解析']);
+  const host=el('code','',r.ip),account=el('small','',r.username+' · '+r.port);
+  if(addresses.length){
+   const more=el('details','node-addresses'),summary=el('summary');
+   summary.title='查看更多地址';summary.append(host);
+   more.append(summary);
+   if(compact)more.append(account);
+   for(const [label,ip]of addresses)more.append(el('small','',label+'：'+ip));
+   cell.append(more);
+  }else cell.append(host);
+  if(!compact||!addresses.length)cell.append(account);
+  return cell;
+ }
+ function utilization(n){
+  const cell=el('td','resource-cell');
+  const ram=n.memory,used=ram?.used;
+  const memory=Number.isFinite(used)&&Number.isFinite(ram.total)&&ram.total>0?100*used/ram.total:null;
+  for(const [label,percent]of [['CPU',n.cpu],['内存',memory]]){
+   const line=el('div'),available=n.online&&!n.pending&&Number.isFinite(percent)&&percent>=0;
+   const value=el('span',available&&percent>=85?'resource-high':'',available?percent.toFixed(1)+'%':'—');
+   line.append(el('small','',label),value);cell.append(line);
+  }
+  return cell;
+ }
+ function nodeTable(compact=false,rows=records,{ordering=false,emptyMessage='还没有服务器，添加第一台开始监控。'}={}){
+  const wrap=el('div','table-scroll'),table=el('table','node-table inventory-table '+(compact?'is-compact':'is-managed'));
+  const thead=el('thead'),head=el('tr'),body=el('tbody');
+  for(const label of ['服务器','SSH 地址','状态',compact?'资源使用':'最近上报','操作'])head.append(el('th','',label));
+  thead.append(head);
+  for(const r of rows){
+   const tr=el('tr'),id=r.public.id;tr.dataset.id=id;
+   const name=el('td','identity-cell'),identity=el('div','node-identity');
+   if(ordering)drag.bind(tr,identity,r);
+   identity.append(nodeName(r,compact));name.append(identity);
+   const state=el('td','state-cell');state.append(status(r));
+   if(r.agentVersion)state.append(el('small','agent-version','Agent '+r.agentVersion));
+   if(r.expiresAt)state.append(el('small','agent-version expiry-line'+(r.renewalDue?' expiry-due':''),'到期 '+formatExpiry(r.expiresAt)));
+   if(r.deployMessage&&r.deployState!=='done')state.append(el('small','deploy-status '+r.deployState,r.deployMessage));
+   tr.append(name,serverAddress(r,compact),state);
+   if(compact)tr.append(utilization(r.public));
+   else{
+    const info=el('td','connection-cell');
+    info.append(serverUI.health(r));tr.append(info);
+   }
+   const ops=el('td','actions-cell'),buttons=el('div','row-actions');
+   if(!r.removing)buttons.append(button('SSH','table-button ssh-action',()=>openTerminal(id),'terminal'),button('运行状态','table-button',()=>inspectorUI.open(r)));
+   if(!compact){
+    buttons.append(button('编辑','table-button',()=>openEditor(id)),button(r.management?.action==='remove'?'重新检查移除':'移除','table-button danger-text',()=>confirmDelete(id)));
+    if(r.management?.action==='remove'&&['failed','retry'].includes(r.management.state))buttons.append(button('仅移除记录','table-button danger-text',()=>confirmDelete(id,true)));
+   }
+   ops.append(buttons);tr.append(ops);body.append(tr);
+  }
+  table.append(thead,body);wrap.append(table);
+  if(!rows.length)wrap.append(el('p','admin-empty',emptyMessage));
+  return wrap;
+ }
+ async function reorder(id,target,place){
+  if(!auth.authenticated||!adminOpen||activeTab!=='servers')return;
+  const all=[...records].sort((a,b)=>(a.public.order||0)-(b.public.order||0));
+  const ids=movedOrder(all.map(r=>r.public.id),id,target);
+  if(!ids)return;
+  const epoch=sessionEpoch;
+  try{
+   place?.();
+   await api('/api/admin/node-order','POST',{ids});
+   if(epoch!==sessionEpoch)return;
+   await refresh(true);toast('顺序已保存');
+  }catch(e){if(epoch===sessionEpoch)toast(e.message,true);}
+  finally{
+   if(epoch===sessionEpoch&&adminOpen&&activeTab==='servers')serverUI.update();
+  }
+ }
  function sectionHeading(title,description){const h=el('div','admin-section-heading');const text=el('div');text.append(el('h2','',title));if(description)text.append(el('p','',description));h.append(text);return h;}
- function overview(panel){const stats=el('div','admin-stats');for(const [label,value,glyph]of [['服务器',records.length,'server'],['在线',records.filter(n=>n.public.online).length,'activity'],['待接入',records.filter(n=>n.public.pending).length,'plus'],['离线',records.filter(n=>!n.public.online&&!n.public.pending).length,'clock']]){const item=el('div','glass stat-tile');const top=el('span');top.append(icon(glyph),document.createTextNode(label));item.append(top,el('strong','',value));stats.append(item);}panel.append(stats);const box=el('section','glass admin-box');const heading=sectionHeading('节点概况','管理员可见 IP 与 SSH 入口');heading.append(button('添加服务器','primary-button',()=>openEditor(),'plus'));box.append(heading,nodeTable(true,records.slice(0,20)));if(records.length>20)box.append(button('查看全部 '+records.length+' 台','secondary-button',()=>openAdmin('servers')));panel.append(box);const note=el('section','glass connection-note');note.append(icon('shield'),el('div','','Agent 通过独立 WSS 通道上报。浏览器终端须经过管理员验证与节点授权。'));panel.append(note);}
+ let updateOverview;
+ function overview(panel){
+  const box=el('section','glass admin-box overview-box'),top=el('div','list-toolbar');
+  const stats=el('div','list-tabs'),list=el('div','overview-list'),footer=el('div','overview-footer');
+  stats.setAttribute('role','group');stats.setAttribute('aria-label','按节点状态筛选');
+  const summary=el('span');summary.setAttribute('role','status');
+  footer.append(summary,button('服务器管理','table-button',()=>openAdmin('servers'),'arrow'));
+  top.append(stats,button('添加服务器','primary-button',()=>openEditor(),'plus'));
+  box.append(top,list,footer);panel.append(box);
+  let selected='all';
+  const options=[
+   ['all','全部'],['online','在线'],['pending','待接入'],['offline','离线']
+  ].map(([key,label])=>{
+   const tile=button(label,'list-tab',()=>{selected=key;updateOverview();});
+   tile.dataset.scope=key;
+   const value=el('span');tile.append(value);stats.append(tile);
+   return {key,tile,value};
+  });
+  updateOverview=()=>{
+   if(!panel.isConnected)return;
+   const counts={all:records.length,online:0,pending:0,offline:0};
+   const matched=records.filter(({public:n})=>{
+    const key=n.pending?'pending':n.online?'online':'offline';
+    counts[key]++;
+    return selected==='all'||key===selected;
+   });
+   for(const {key,tile,value} of options){
+    tile.setAttribute('aria-pressed',String(key===selected));
+    value.textContent=counts[key];
+   }
+   const rows=matched.sort((a,b)=>(a.public.order||0)-(b.public.order||0)).slice(0,20);
+   updateInventory(list,nodeTable(true,rows,{emptyMessage:records.length?'当前状态下没有服务器。':'还没有服务器，添加第一台开始监控。'}));
+   summary.textContent=matched.length>20?'显示前 20 台，共 '+matched.length+' 台':'共 '+matched.length+' 台';
+  };
+  updateOverview();
+ }
  function servers(panel){serverUI.render(panel);}
  function field(label,type,name,value){const wrap=el('label','form-field',label);const input=el('input');input.type=type;input.name=name;input.value=String(value??'');wrap.append(input);return [wrap,input];}
  async function commandSettings(panel){const box=el('section','glass admin-box');const heading=sectionHeading('常用命令','在 SSH 终端中快速调用');heading.append(button('添加命令','primary-button',()=>editCommand(),'plus'));box.append(heading);const list=el('div','command-list');box.append(list);panel.append(box);try{commands=(await api('/api/admin/commands')).commands;if(!box.isConnected)return;for(const command of commands){const row=el('article','command-item');const info=el('div','command-info');info.append(el('strong','',command.name),el('pre','',command.script));const actions=el('div','row-actions');actions.append(button('编辑','table-button',()=>editCommand(command.id),'edit'),button('删除','table-button danger-text',async()=>{await removeCommand(command.id);},'trash'));row.append(info,actions);list.append(row);}if(!commands.length)list.append(el('p','admin-empty','还没有常用命令，添加后即可在终端中使用。'));}catch(e){list.textContent=e.message;}}
@@ -344,24 +465,73 @@ export function initAdmin(hooks,session){
   const [name,nameInput]=field('新用户名','text','username',auth.username);
   nameInput.required=true;nameInput.maxLength=32;nameInput.pattern='[A-Za-z_][A-Za-z0-9_.\\-]{0,31}';nameInput.autocomplete='username';nameInput.autocapitalize='none';nameInput.spellcheck=false;
   const [password,passwordInput]=field('当前密码','password','current','');
-  passwordInput.required=true;passwordInput.maxLength=72;passwordInput.autocomplete='current-password';
+  passwordInput.maxLength=72;const takePassword=verificationPassword(passwordInput);
   const error=el('p','form-error');error.setAttribute('role','alert');
   const save=el('button','primary-button','修改用户名');save.type='submit';
   form.append(name,password,el('p','form-footnote','支持 1–32 位字母、数字、下划线、点和连字符，以字母或下划线开头。保存后其他登录将退出，已打开的终端需重新连接。'),error,save);
   form.addEventListener('submit',async event=>{
    event.preventDefault();save.disabled=true;error.textContent='';
    try{
-    auth=await api('/api/admin/username','POST',{username:nameInput.value.trim(),current:passwordInput.value});csrf=auth.csrf;
+    auth=await api('/api/admin/username','POST',{username:nameInput.value.trim(),current:takePassword()});csrf=auth.csrf;
     await terminalUI?.close(true);authUI();renderAdmin();toast('用户名已更新，其他登录已退出');
    }catch(e){error.textContent=e.message;}
    finally{passwordInput.value='';save.disabled=false;}
   });
   box.append(form);panel.append(box);
  }
- function security(panel){usernameSettings(panel);const box=el('section','glass admin-box settings-box');box.append(sectionHeading('账户安全','当前管理员：'+auth.username));const status=el('div','security-summary');for(const label of ['服务端密码验证','HttpOnly 安全会话','CSRF 请求校验']){const item=el('span');item.append(icon('check'),document.createTextNode(label));status.append(item);}box.append(status);const form=el('form','settings-form');const [current,currentInput]=field('当前密码','password','current','');currentInput.autocomplete='current-password';currentInput.required=true;const [next,nextInput]=field('新密码','password','new','');nextInput.autocomplete='new-password';nextInput.minLength=12;nextInput.maxLength=72;nextInput.required=true;const [confirm,confirmInput]=field('确认新密码','password','confirm','');confirmInput.autocomplete='new-password';confirmInput.required=true;const error=el('p','form-error');error.setAttribute('role','alert');const save=el('button','primary-button','更新密码');save.type='submit';form.append(current,next,confirm,el('p','form-footnote','更新密码后，其他管理会话会退出登录。'),error,save);form.addEventListener('submit',async event=>{event.preventDefault();error.textContent='';if(nextInput.value!==confirmInput.value){error.textContent='两次填写的新密码不一致';return;}save.disabled=true;try{auth=await api('/api/admin/password','POST',{current:currentInput.value,new:nextInput.value});csrf=auth.csrf;form.reset();toast('密码已更新，其他会话已退出');}catch(e){error.textContent=e.message;}finally{save.disabled=false;}});box.append(form);panel.append(box);}
- function mfaSettings(panel){const box=el('section','glass admin-box settings-box');box.append(sectionHeading('二步验证',auth.mfaEnabled?'已启用 · 登录需要验证器动态验证码':'绑定身份验证器，为管理入口增加一层保护'));const form=el('form','settings-form');const [password,passwordInput]=field('当前密码','password','password','');passwordInput.required=true;passwordInput.autocomplete='current-password';const [code,codeInput]=field('验证器验证码','text','code','');codeInput.inputMode='text';codeInput.pattern=auth.mfaEnabled?'[0-9]{6}|[a-fA-F0-9-]{32,35}':'[0-9]{6}';codeInput.maxLength=auth.mfaEnabled?35:6;codeInput.autocomplete='one-time-code';code.hidden=!auth.mfaEnabled;codeInput.required=!!auth.mfaEnabled;const secret=el('div','mfa-secret');secret.hidden=true;const error=el('p','form-error');error.setAttribute('role','alert');const save=el('button','primary-button',auth.mfaEnabled?'关闭二步验证':'开始绑定');save.type='submit';let preparing=false;form.append(password,secret,code,error,save,el('p','form-footnote','遗失验证器时，可填入未使用的恢复码验证并关闭二步验证。'));form.addEventListener('submit',async e=>{e.preventDefault();save.disabled=true;error.textContent='';try{if(!auth.mfaEnabled&&!preparing){const result=await api('/api/admin/mfa/setup','POST',{password:passwordInput.value});secret.replaceChildren(el('p','','使用身份验证器扫码，或手动填写密钥：'),authenticatorCanvas(result.secret,site.name,auth.username),el('code','',result.secret),el('small','','账户：'+auth.username+' · 6 位数字 · 30 秒'));secret.hidden=false;code.hidden=false;codeInput.required=true;password.hidden=true;passwordInput.required=false;passwordInput.value='';preparing=true;save.textContent='验证并启用';codeInput.focus();}else{auth=await api('/api/admin/mfa/'+(auth.mfaEnabled?'disable':'enable'),'POST',{password:passwordInput.value,code:codeInput.value});csrf=auth.csrf;authUI();renderAdmin();if(auth.recoveryCodes?.length)operations.showRecovery(auth.recoveryCodes);toast(auth.mfaEnabled?'二步验证已启用':'二步验证已关闭');}}catch(e){error.textContent=e.message;}finally{save.disabled=false;passwordInput.value='';}});box.append(form);panel.append(box);}
- async function audit(panel){const box=el('section','glass admin-box');box.append(sectionHeading('操作记录','记录登录、节点管理与设置变更'));const list=el('div','audit-list');box.append(list);panel.append(box);try{const result=await api('/api/admin/audit');if(!box.isConnected)return;for(const event of [...result.events].reverse()){const row=el('div','audit-row');row.append(el('time','',new Date(event.at).toLocaleString('zh-CN',{hour12:false})),el('strong','',labels[event.action]||event.action),el('span','',event.subject));list.append(row);}if(!result.events.length)list.append(el('p','admin-empty','暂无操作记录'));}catch(e){list.textContent=e.message;}}
- function renderAdmin(){if(!auth.authenticated||(activeTab==='notebook'&&notebook.mounted()))return;const focusedStatus=document.activeElement?.dataset.serverStatus;endAppearancePreview();const root=$('#admin-view');const top=el('div','admin-page-heading');const titles=el('div');titles.append(el('div','eyebrow','ADMINISTRATION'),el('h1','','管理后台'));const actions=el('div','admin-heading-actions');actions.append(button('返回看板','secondary-button',closeAdmin,'arrow'),button('退出登录','secondary-button',logout,'logout'));const versionNotice=button('','secondary-button version-notice',()=>openAdmin('versions'));versionNotice.dataset.versionNotice='';versionNotice.hidden=true;actions.prepend(versionNotice);top.append(titles,actions);const layout=el('div','admin-layout');const sidebar=el('nav','glass admin-nav');sidebar.setAttribute('aria-label','管理菜单');for(const [id,label,glyph]of [['overview','概览','grid'],['servers','服务器','server'],['billing','支出汇总','clock'],['commands','常用命令','terminal'],['notebook','记事本','book'],['settings','面板设置','settings'],['themes','主题','grid'],['notifications','Telegram 通知','activity'],['backups','备份迁移','server'],['versions','版本管理','activity'],['security','账户安全','shield'],['audit','操作记录','clock']]){const b=button(label,'admin-nav-item'+(activeTab===id?' active':''),()=>{if(activeTab!==id&&!notebook.leave())return;activeTab=id;renderAdmin();},glyph);b.dataset.tab=id;if(activeTab===id)b.setAttribute('aria-current','page');sidebar.append(b);}const content=el('div','admin-content');if(['settings','backups','security'].includes(activeTab))content.classList.add('admin-card-columns');layout.append(sidebar,content);root.replaceChildren(top,layout);operations.showNotice();({overview,servers,billing:panel=>showBilling({panel,el,api,records,edit:openEditor,heading:sectionHeading}),themes:panel=>showThemes({panel,el,api,heading:sectionHeading,toast}),commands:commandSettings,notebook:panel=>notebook.show(panel,api),settings:siteSettings,notifications:notificationSettings,backups:operations.backups,versions:operations.versions,security:(panel)=>{security(panel);operations.sessions(panel);},audit}[activeTab]||overview)(content);if(activeTab==='servers'&&focusedStatus)Array.from(root.querySelectorAll('[data-server-status]')).find(b=>b.dataset.serverStatus===focusedStatus)?.focus({preventScroll:true});}
+ function security(panel){usernameSettings(panel);const box=el('section','glass admin-box settings-box');box.append(sectionHeading('账户安全','当前管理员：'+auth.username));const status=el('div','security-summary');for(const label of ['服务端密码验证','HttpOnly 安全会话','CSRF 请求校验']){const item=el('span');item.append(icon('check'),document.createTextNode(label));status.append(item);}box.append(status);const form=el('form','settings-form');const [current,currentInput]=field('当前密码','password','current','');const takePassword=verificationPassword(currentInput);const [next,nextInput]=field('新密码','password','new','');nextInput.autocomplete='new-password';nextInput.minLength=12;nextInput.maxLength=72;nextInput.required=true;const [confirm,confirmInput]=field('确认新密码','password','confirm','');confirmInput.autocomplete='new-password';confirmInput.required=true;const error=el('p','form-error');error.setAttribute('role','alert');const save=el('button','primary-button','更新密码');save.type='submit';form.append(current,next,confirm,el('p','form-footnote','更新密码后，其他管理会话会退出登录。'),error,save);form.addEventListener('submit',async event=>{event.preventDefault();error.textContent='';if(nextInput.value!==confirmInput.value){error.textContent='两次填写的新密码不一致';return;}save.disabled=true;try{auth=await api('/api/admin/password','POST',{current:takePassword(),new:nextInput.value});csrf=auth.csrf;form.reset();toast('密码已更新，其他会话已退出');}catch(e){error.textContent=e.message;}finally{save.disabled=false;}});box.append(form);panel.append(box);}
+ function mfaSettings(panel){const box=el('section','glass admin-box settings-box');box.append(sectionHeading('二步验证',auth.mfaEnabled?'已启用 · 登录需要验证器动态验证码':'绑定身份验证器，为管理入口增加一层保护'));const form=el('form','settings-form');const [password,passwordInput]=field('当前密码','password','password','');const takePassword=verificationPassword(passwordInput);const [code,codeInput]=field('验证器验证码','text','code','');codeInput.inputMode='text';codeInput.pattern=auth.mfaEnabled?'[0-9]{6}|[a-fA-F0-9-]{32,35}':'[0-9]{6}';codeInput.maxLength=auth.mfaEnabled?35:6;codeInput.autocomplete='one-time-code';code.hidden=!auth.mfaEnabled;codeInput.required=!!auth.mfaEnabled;const secret=el('div','mfa-secret');secret.hidden=true;const error=el('p','form-error');error.setAttribute('role','alert');const save=el('button','primary-button',auth.mfaEnabled?'关闭二步验证':'开始绑定');save.type='submit';let preparing=false;form.append(password,secret,code,error,save,el('p','form-footnote','遗失验证器时，可填入未使用的恢复码验证并关闭二步验证。'));form.addEventListener('submit',async e=>{e.preventDefault();save.disabled=true;error.textContent='';try{if(!auth.mfaEnabled&&!preparing){const result=await api('/api/admin/mfa/setup','POST',{password:takePassword()});secret.replaceChildren(el('p','','使用身份验证器扫码，或手动填写密钥：'),authenticatorCanvas(result.secret,site.name,auth.username),el('code','',result.secret),el('small','','账户：'+auth.username+' · 6 位数字 · 30 秒'));secret.hidden=false;code.hidden=false;codeInput.required=true;password.remove();preparing=true;save.textContent='验证并启用';codeInput.focus();}else{auth=await api('/api/admin/mfa/'+(auth.mfaEnabled?'disable':'enable'),'POST',{password:preparing?'':takePassword(),code:codeInput.value});csrf=auth.csrf;authUI();renderAdmin();if(auth.recoveryCodes?.length)operations.showRecovery(auth.recoveryCodes);toast(auth.mfaEnabled?'二步验证已启用':'二步验证已关闭');}}catch(e){error.textContent=e.message;}finally{save.disabled=false;passwordInput.value='';}});box.append(form);panel.append(box);}
+ async function audit(panel){
+  const box=el('section','glass admin-box audit-box'),header=sectionHeading('操作记录');
+  const count=el('span','audit-count');count.setAttribute('role','status');header.append(count);
+  const list=el('div','audit-list');list.textContent='正在读取…';box.append(header,list);panel.append(box);
+  try{
+   const result=await api('/api/admin/audit');if(!box.isConnected)return;
+   const events=[...result.events].reverse();
+   const actionName=key=>Object.hasOwn(labels,key)?labels[key]:key;
+   const filters=el('div','audit-search'),search=el('input'),kind=el('select');
+   search.type='search';search.placeholder='搜索操作或对象';search.setAttribute('aria-label','搜索操作或对象');
+   kind.setAttribute('aria-label','操作类型');kind.append(new Option('全部操作',''));
+   for(const key of new Set(events.map(e=>e.action)))kind.append(new Option(actionName(key),key));
+   const reset=button('重置','secondary-button',()=>{search.value=kind.value='';draw();});
+   filters.append(search,kind,reset);list.before(filters);
+   function draw(){
+    const query=search.value.trim().toLocaleLowerCase();
+    const rows=events.filter(e=>(!kind.value||kind.value===e.action)&&[actionName(e.action),e.subject,e.action].some(v=>String(v).toLocaleLowerCase().includes(query)));
+    count.textContent='显示 '+rows.length+' / '+events.length+' 条';
+    reset.disabled=!search.value&&!kind.value;
+    list.replaceChildren();let day='';
+    for(const event of rows){
+     const date=new Date(event.at),stamp=date.toLocaleDateString('zh-CN');
+     if(day!==stamp){day=stamp;list.append(el('h3','audit-day',day));}
+     const row=el('div','audit-row'),time=el('time','',date.toLocaleTimeString('zh-CN',{hour12:false}));
+     if(Number.isFinite(+date))time.dateTime=date.toISOString();
+     const mark=el('i'),key=event.action;
+     const glyph=/^login|^logout|^mfa/.test(key)?'shield':/^node|^deploy/.test(key)?'server':/^terminal|^ssh/.test(key)?'terminal':'activity';
+     mark.append(icon(glyph));
+     if(key.endsWith('_failed'))row.classList.add('audit-failed');
+     row.append(time,mark,el('strong','',actionName(key)),el('span','',event.subject));list.append(row);
+    }
+    if(!rows.length)list.append(el('p','admin-empty',events.length?'没有符合筛选条件的操作。':'暂无操作记录'));
+   }
+   search.oninput=draw;kind.onchange=draw;draw();
+  }catch(e){if(box.isConnected)list.textContent=e.message;}
+ }
+ function renderAdmin(){if(!auth.authenticated||(activeTab==='notebook'&&notebook.mounted()))return;const focusedStatus=document.activeElement?.dataset.serverStatus;endAppearancePreview();const root=$('#admin-view');const top=el('div','admin-page-heading');const titles=el('div');titles.append(el('div','eyebrow','ADMINISTRATION'),el('h1','','管理后台'));const actions=el('div','admin-heading-actions');actions.append(button('返回看板','secondary-button',closeAdmin,'arrow'),button('退出登录','secondary-button',logout,'logout'));const versionNotice=button('','secondary-button version-notice',()=>openAdmin('versions'));versionNotice.dataset.versionNotice='';versionNotice.hidden=true;actions.prepend(versionNotice);top.append(titles,actions);const layout=el('div','admin-layout');const sidebar=el('nav','glass admin-nav');sidebar.setAttribute('aria-label','管理菜单');for(const [id,label,glyph]of [['overview','概览','grid'],['servers','服务器','server'],['billing','支出汇总','clock'],['commands','常用命令','terminal'],['notebook','记事本','book'],['settings','面板设置','settings'],['themes','主题','grid'],['notifications','Telegram 通知','activity'],['backups','备份迁移','server'],['versions','版本管理','activity'],['security','账户安全','shield'],['audit','操作记录','clock']]){const b=button(label,'admin-nav-item'+(activeTab===id?' active':''),()=>{if(activeTab!==id&&!notebook.leave())return;activeTab=id;renderAdmin();},glyph);b.dataset.tab=id;if(activeTab===id)b.setAttribute('aria-current','page');sidebar.append(b);}const content=el('div','admin-content');
+ drag.cancel();
+ const pageTitle={overview:'概览',servers:'服务器管理',billing:'支出汇总'}[activeTab];
+ root.classList.toggle('admin-list-view',!!pageTitle);
+ if(pageTitle)titles.replaceChildren(el('h1','',pageTitle));
+ const isData=['overview','servers','billing','versions','audit'].includes(activeTab);
+ if(activeTab!=='overview')updateOverview=null;
+ root.classList.toggle('admin-data-view',isData);
+ if(isData){content.classList.add('admin-data');content.dataset.page=activeTab;}
+ if(['settings','backups','security'].includes(activeTab))content.classList.add('admin-card-columns');layout.append(sidebar,content);root.replaceChildren(top,layout);
+ const activeLink=sidebar.querySelector('[aria-current]');
+ if(isData&&activeLink&&sidebar.scrollWidth>sidebar.clientWidth){
+  sidebar.scrollLeft=activeLink.getBoundingClientRect().left-sidebar.getBoundingClientRect().left-(sidebar.clientWidth-activeLink.offsetWidth)/2;
+ }
+ operations.showNotice();({overview,servers,billing:panel=>showBilling({panel,el,api,records,edit:openEditor,heading:sectionHeading}),themes:panel=>showThemes({panel,el,api,heading:sectionHeading,toast}),commands:commandSettings,notebook:panel=>notebook.show(panel,api),settings:siteSettings,notifications:notificationSettings,backups:operations.backups,versions:operations.versions,security:(panel)=>{security(panel);operations.sessions(panel);},audit}[activeTab]||overview)(content);if(activeTab==='servers'&&focusedStatus)Array.from(root.querySelectorAll('[data-server-status]')).find(b=>b.dataset.serverStatus===focusedStatus)?.focus({preventScroll:true});}
  const accessMethod=el('select');accessMethod.name='accessMethod';accessMethod.append(new Option('SSH 密码自动安装','ssh'),new Option('一次性命令接入','command'));const accessLabel=el('label','form-field','接入方式');accessLabel.append(accessMethod);$('#node-form').elements.password.closest('label').before(accessLabel);
  accessMethod.onchange=()=>{const f=$('#node-form'),manual=accessMethod.value==='command';f.elements.password.closest('label').hidden=manual;f.elements.password.required=!manual&&!f.elements.id.value;$('#node-save').textContent=manual?'保存并生成命令':f.elements.id.value?'保存服务器':'安装并接入';$('#deployment-note').textContent=manual?'在目标服务器以 root 或 sudo 执行命令，10 分钟内有效，只能使用一次。':'填写 SSH 信息后自动安装探针。密码仅用于本次安装。';};
  const enrollmentDialog=el('dialog','node-dialog enrollment-dialog'),enrollmentBody=el('div','dialog-inner'),enrollmentTitle=el('h2','','一次性接入命令'),enrollmentText=el('textarea'),enrollmentInfo=el('p','form-footnote'),enrollmentActions=el('div','dialog-actions');enrollmentText.readOnly=true;enrollmentText.rows=5;enrollmentText.spellcheck=false;enrollmentText.wrap='soft';enrollmentTitle.id='enrollment-title';enrollmentDialog.setAttribute('aria-labelledby',enrollmentTitle.id);enrollmentText.setAttribute('aria-label','一次性接入命令');let enrollmentNode='';
@@ -389,8 +559,8 @@ export function initAdmin(hooks,session){
  async function logout(){if(!notebook.leave())return;try{const result=await api('/api/logout','POST',{});terminalUI?.close(true);loseAuth();auth=result;csrf=result.csrf||'';await refresh();toast('已退出管理员登录');}catch(e){if(adminOpen)renderAdmin();toast(e.message,true);}}
  let terminalUI=null,terminalRequest=0,terminalRetry=0;
  const inspectorUI=createInspectorUI(api);
- const serverUI=createServerManagement({el,button,heading:sectionHeading,getRecords:()=>records,nodeTable,openEditor});
- const operations=createOperations({el,api,toast,field,button,heading:sectionHeading,getRecords:()=>records,getAuth:()=>auth,refresh});
+ const serverUI=createServerManagement({el,button,icon,drag,getRecords:()=>records,nodeTable,openEditor});
+ const operations=createOperations({el,api,toast,field,button,icon,heading:sectionHeading,getRecords:()=>records,getAuth:()=>auth,refresh});
  let terminalStyleReady;
  function loadTerminalStyle(){
   if(!terminalStyleReady){

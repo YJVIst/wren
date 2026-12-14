@@ -14,19 +14,31 @@ export function createAgentMaintenance({el,api,toast,button,getRecords,refresh})
   allLabel.append(selectAll,document.createTextNode('全选可升级的在线服务器'));
   run=button('升级所选','primary-button',()=>submit([...selected]));run.dataset.batchUpgrade='';
   retry=button('重试失败项','secondary-button',()=>submit(getRecords().filter(r=>eligible(r)&&r.management?.action==='upgrade'&&r.management?.state==='failed').map(r=>r.public.id)));retry.dataset.batchRetry='';
-  summary=el('p','form-footnote');summary.setAttribute('role','status');result=el('p','form-footnote batch-submit-result');result.setAttribute('role','status');rows=el('div','table-scroll');
-  toolbar.append(allLabel,run,retry);root.append(toolbar,el('p','form-footnote','配套版本 '+version+' · 最多同时升级 2 台。任务由主控执行，关闭页面后仍会继续。'),summary,result,rows,pager.root);panel.append(root);update();
+  summary=el('div','agent-progress');summary.setAttribute('role','status');result=el('p','form-footnote batch-submit-result');result.setAttribute('role','status');rows=el('div','table-scroll');
+  toolbar.append(allLabel,run,retry);
+  const title=panel.querySelector('.admin-section-heading');
+  title.firstChild.append(el('p','','配套版本 '+version+' · 最多同时升级 2 台，关闭页面后仍会继续。'));
+  title.append(summary);root.append(toolbar,result,rows,pager.root);panel.append(root);update();
  }
  function update(){
   if(!root?.isConnected)return;
   const records=getRecords(),available=records.filter(eligible),availableIds=new Set(available.map(r=>r.public.id));
   for(const id of selected)if(!availableIds.has(id))selected.delete(id);
   const tasks=records.map(r=>r.management).filter(t=>t?.action==='upgrade'),count=state=>tasks.filter(t=>state.includes(t.state)).length;
-  summary.textContent='已选 '+selected.size+' 台 · 等待 '+count(['pending'])+' · 执行中 '+count(['running'])+' · 完成 '+count(['done'])+' · 失败 '+count(['failed','retry']);
+  const progress=[['可升级',available.length],['已选',selected.size],['等待',count(['pending'])],['执行中',count(['running'])],['完成',count(['done'])],['失败',count(['failed','retry'])]];
+  if(!summary.children.length)for(const [label]of progress){
+   const item=el('span','',label);item.append(el('strong'));summary.append(item);
+  }
+  progress.forEach(([,value],i)=>{
+   const item=summary.children[i].firstElementChild;
+   summary.children[i].classList.toggle('has-tasks',value>0);
+   if(item.textContent!==String(value))item.textContent=value;
+  });
   run.textContent='升级所选'+(selected.size?'（'+selected.size+'）':'');run.disabled=submitting||!selected.size;
   retry.disabled=submitting||!available.some(r=>r.management?.action==='upgrade'&&r.management?.state==='failed');
   selectAll.checked=available.length>0&&selected.size===available.length;selectAll.indeterminate=selected.size>0&&selected.size<available.length;selectAll.disabled=submitting||!available.length;
-  const active=document.activeElement,focusNode=active?.dataset.upgradeNode;
+  const active=document.activeElement,focusNode=rows.contains(active)&&active.closest('tr')?.dataset.id;
+  const focusAction=active?.tagName==='BUTTON'?active.textContent:null;
   const table=el('table','node-table agent-task-table'),thead=el('thead'),header=el('tr');
   for(const s of ['选择','服务器 / Agent','升级任务','操作'])header.append(el('th','',s));thead.append(header);table.append(thead);const tbody=el('tbody');
   const range=pager.range(records.length);
@@ -35,7 +47,7 @@ export function createAgentMaintenance({el,api,toast,button,getRecords,refresh})
    c.dataset.upgradeNode=r.public.id;c.disabled=submitting||!eligible(r);c.title=r.upgradeBlocked||'';pick.append(c);
    const name=el('td');name.append(el('strong','',r.public.name),el('small','agent-version',(r.public.online?'在线':'离线')+' · '+(r.agentVersion||'待上报')),el('small','agent-version-status',agentVersionLabel(r,release,version)));
    const state=el('td'),t=r.management;
-   state.append(el('strong','task-state '+(t?.state||''),taskLabel(t)),el('small','deploy-status',t?.message||r.upgradeBlocked||'可以升级'));
+   state.append(el('strong','task-state '+(t?.state||''),taskLabel(t)),el('small','deploy-status',t?.message||r.upgradeBlocked||(eligible(r)?'可以升级':'暂无任务')));
    if(t?.updatedAt)state.append(el('small','agent-version',new Date(t.updatedAt*1000).toLocaleString('zh-CN',{hour12:false})));
    const actions=el('td','agent-row-actions'),b=button(t?.state==='failed'?'重试':'升级 Agent','secondary-button compact-button',()=>submit([r.public.id]));b.disabled=submitting||!eligible(r);b.title=r.upgradeBlocked||'';
    if(!r.removing){
@@ -46,7 +58,11 @@ export function createAgentMaintenance({el,api,toast,button,getRecords,refresh})
    tr.append(pick,name,state,actions);tbody.append(tr);
   }
   table.append(tbody);rows.replaceChildren(table);if(!records.length)rows.append(el('p','admin-empty','还没有服务器。'));
-  if(focusNode)[...rows.querySelectorAll('[data-upgrade-node]')].find(c=>c.dataset.upgradeNode===focusNode)?.focus({preventScroll:true});
+  if(focusNode){
+   const row=[...rows.querySelectorAll('tr[data-id]')].find(r=>r.dataset.id===focusNode);
+   const control=focusAction?[...row?.querySelectorAll('button')||[]].find(b=>b.textContent===focusAction):row?.querySelector('input');
+   control?.focus({preventScroll:true});
+  }
  }
  async function single(action,id){
   if(submitting)return;submitting=true;update();

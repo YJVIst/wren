@@ -61,7 +61,7 @@ fn snapshot(i: &mut Inner, admin: bool) -> ApiResult<Arc<[u8]>> {
     Ok(i.cache.as_ref().unwrap().1.clone())
 }
 
-fn authorize(app: &App, i: &mut Inner, c: &Context, admin: bool) -> ApiResult<()> {
+pub(crate) fn authorize(app: &App, i: &mut Inner, c: &Context, admin: bool) -> ApiResult<()> {
     if admin {
         app.guard(i, c, true, false)?;
     } else if !i.data.site.public && !i.session(&c.sid).is_some_and(|s| s.auth) {

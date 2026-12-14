@@ -407,6 +407,7 @@ fn apply(i: &mut Inner, id: &str, m: Metrics) -> bool {
         m.uptime % 86400 / 3600
     ));
     n.public.push_cpu_history(m.cpu);
+    i.weekly.record(n, i.data.site.public);
     n.public.last_seen_minutes = 0;
     if n.country_auto && !m.country.is_empty() {
         n.public.code = country_code(&m.country);

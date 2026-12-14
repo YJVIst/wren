@@ -11,7 +11,8 @@ const fit=await asset('fit',await readFile(root+'/frontend-tools/node_modules/@x
 const search=await asset('search',await readFile(root+'/frontend-tools/node_modules/@xterm/addon-search/lib/addon-search.mjs'),'js');
 const mobileTerminal=await asset('terminal-mobile',await readFile(root+'/src/terminal-mobile.mjs'),'js');
 const keys=await asset('terminal-keys',await readFile(root+'/src/terminal-keys.mjs'),'js');
-const billing=await asset('billing',await readFile(root+'/src/billing.mjs'),'js');
+const pagination=await asset('pagination',await readFile(root+'/src/pagination.mjs'),'js');
+const billing=await asset('billing',(await readFile(root+'/src/billing.mjs','utf8')).replace("'./pagination.mjs'",JSON.stringify(pagination)),'js');
 let seasonsSource=await readFile(root+'/src/seasons.mjs','utf8');
 const seasons=await asset('seasons',seasonsSource,'js');
 const {build,transform}=await import('./frontend-tools/node_modules/esbuild/lib/main.js');
@@ -48,7 +49,6 @@ const countries=await asset('countries',countrySource,'js');
 const renewals=await asset('renewals',(await readFile(root+'/src/renewals.mjs','utf8')).replace("'./billing.mjs'",JSON.stringify(billing)),'js');
 const offsite=await asset('offsite',await readFile(root+'/src/offsite.mjs'),'js');
 const inspector=await asset('inspector',await readFile(root+'/src/inspector.mjs'),'js');
-const pagination=await asset('pagination',await readFile(root+'/src/pagination.mjs'),'js');
 const serverManagement=await asset('server-management',(await readFile(root+'/src/server-management.mjs','utf8')).replace("'./pagination.mjs'",JSON.stringify(pagination)),'js');
 const versionStatus=await asset('version-status',await readFile(root+'/src/version-status.mjs'),'js');
 const agentMaintenance=await asset('agent-maintenance',(await readFile(root+'/src/agent-maintenance.mjs','utf8')).replace("'./version-status.mjs'",JSON.stringify(versionStatus)).replace("'./pagination.mjs'",JSON.stringify(pagination)),'js');
@@ -61,9 +61,13 @@ async function compact(name,source,loader){
  const result=await transform(source,{loader,minify:true,target:'es2022',legalComments:'inline'});
  return asset(name,result.code,loader);
 }
-const adminStyle=await compact('admin-style',(await readFile(root+'/src/admin.css','utf8')).replaceAll('__ANIME_BG__',anime)+'\n'+(await readFile(root+'/src/notebook.css','utf8')),'css');
+const adminStyle=await compact('admin-style',(await readFile(root+'/src/admin.css','utf8')).replaceAll('__ANIME_BG__',anime)+'\n'+(await readFile(root+'/src/notebook.css','utf8'))+'\n'+(await readFile(root+'/src/admin-data.css','utf8')),'css');
+const weeklyModule=await asset('weekly',await bundle('weekly.mjs'),'js');
+const weeklyStyle=await compact('weekly',await readFile(root+'/src/weekly.css','utf8'),'css');
 const boardSource=(await readFile(root+'/src/app.mjs','utf8'))
  .replace("'./admin-style.css'",JSON.stringify(adminStyle))
+ .replace("'./weekly.mjs'",JSON.stringify(weeklyModule))
+ .replace("'./weekly.css'",JSON.stringify(weeklyStyle))
  .replace("'./appearance.mjs'",JSON.stringify(appearance))
  .replace("'./admin.mjs'",JSON.stringify(admin))
  .replace("'./countries.mjs'",JSON.stringify(countries));
@@ -86,4 +90,4 @@ await cp(stage+'/favicon.svg',root+'/public/favicon.svg');
 await cp(stage+'/index.html',root+'/public/.index.next.html');
 await rename(root+'/public/.index.next.html',root+'/public/index.html');
 await rm(stage,{recursive:true});
-console.log(JSON.stringify({htmlBytes:Buffer.byteLength(html),boardCssBytes:Buffer.byteLength(boardCSS.code),assets:[app,admin]},null,2));
+console.log(JSON.stringify({htmlBytes:Buffer.byteLength(html),boardCssBytes:Buffer.byteLength(boardCSS.code),assets:[app,admin,weeklyModule,weeklyStyle]},null,2));

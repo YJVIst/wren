@@ -1,0 +1,397 @@
+/* Scoped to the five data views. The available panel width also accounts for the sidebar. */
+.admin-data-view .admin-page-heading{padding:24px 0 22px;align-items:center}
+.admin-data-view .admin-page-heading h1{font-size:25px;margin:4px 0 0}
+.admin-data-view .admin-heading-actions{align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.admin-data-view .admin-heading-actions button{flex-shrink:0}
+.admin-data-view .version-notice{background:var(--accent-wash);color:var(--accent)}
+.admin-data-view .admin-nav-item.active{font-weight:600;background:var(--accent-wash)}
+@media(min-width:701px) and (min-height:620px){
+ .admin-data-view .admin-nav{position:sticky;top:16px}
+}
+@media(min-width:701px) and (max-width:1000px){
+ .admin-data-view .admin-nav-item{padding-inline:9px;gap:7px}
+}
+@media(max-width:850px){
+ .admin-data-view .admin-page-heading{display:grid;grid-template-columns:1fr auto auto;gap:10px 7px;padding:18px 0}
+ .admin-data-view .admin-heading-actions{display:contents}
+ .admin-data-view .admin-heading-actions button{white-space:nowrap;padding:9px 11px;font-size:11px}
+ .admin-data-view .admin-heading-actions .version-notice{grid-row:2;grid-column:1/-1;white-space:normal;min-width:0}
+ .admin-data-view .admin-page-heading h1{font-size:21px;margin:0}
+ .admin-data-view .admin-page-heading .eyebrow{display:none}
+}
+.admin-data{container:admin / inline-size;min-width:0;--danger-ink:#ad424b}
+[data-theme=dark] .admin-data{--danger-ink:#ffadb4}
+.admin-data .admin-box{margin-bottom:16px;padding:22px}
+.admin-data .admin-section-heading{margin-bottom:18px}
+.admin-data .admin-section-heading h2{font-size:17px;font-weight:600}
+.admin-data .admin-section-heading p{font-size:12px;margin-top:5px}
+.admin-data .admin-section-heading button{flex-shrink:0}
+.admin-data .table-count,.admin-data .audit-count{color:var(--muted);font-size:12px}
+.admin-data .form-footnote:empty,.admin-data .version-update-actions:empty{display:none}
+.admin-data .admin-empty{margin:14px 0;padding:26px 14px;background:var(--inset);border-radius:12px;text-align:center;line-height:1.7}
+.admin-data button:disabled{cursor:not-allowed;opacity:.55}
+.audit-row i{display:grid;place-items:center;color:var(--accent);background:var(--accent-wash)}
+.audit-search{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.6fr) auto;gap:10px;margin-bottom:20px}
+.audit-search input,.audit-search select{color:var(--text);background:var(--glass);border:1px solid var(--line);border-radius:10px;min-width:0;font-size:13px;padding:10px 12px;min-height:42px}
+.audit-search select{appearance:auto}
+.audit-day{margin:17px 0 0;padding:9px 12px;color:var(--muted);font-size:12px;font-weight:560;background:var(--track);border-radius:10px}
+.admin-data .audit-row{grid-template-columns:80px auto minmax(135px,.55fr) minmax(0,1fr);align-items:center;gap:12px;padding:12px;font-size:12px;overflow-wrap:anywhere}
+.admin-data .audit-row:last-child,.audit-row:has(+.audit-day){border-bottom:none}
+.audit-row i{width:29px;height:29px;border-radius:9px}
+.audit-row i svg{width:15px;height:15px}
+.audit-row time{font-variant-numeric:tabular-nums}
+.admin-data .audit-row span{grid-column:auto}
+.audit-row.audit-failed i{color:var(--danger-ink);background:var(--warning-wash)}
+.audit-failed strong{color:var(--danger-ink)}
+
+@container admin (width < 870px){
+ .admin-data .admin-box{padding:18px}
+}
+@container admin (width < 690px){
+ .admin-data .audit-row{grid-template-columns:auto minmax(0,1fr) auto;gap:2px 9px;padding:12px 4px}
+ .admin-data .audit-row time{grid-area:1/3;font-size:11px}
+ .admin-data .audit-row i{grid-area:1/1/3}
+ .admin-data .audit-row strong{grid-area:1/2}
+ .admin-data .audit-row span{grid-area:2/2/3/4}
+ .audit-search{grid-template-columns:1fr auto}
+ .audit-search input{grid-column:1/-1}
+}
+@container admin (width < 500px){
+ .admin-data .admin-box{padding:15px;border-radius:18px}
+ .admin-data .admin-section-heading{margin-bottom:15px;gap:8px}
+ .admin-data .admin-section-heading h2{font-size:16px}
+ .admin-data .admin-section-heading button{font-size:11px;padding:8px 11px}
+ .admin-data .admin-section-heading p{font-size:11px}
+}
+
+/* Shared node controls */
+.admin-data .table-scroll{overflow:visible}
+.admin-data .node-table{table-layout:fixed;white-space:normal;font-size:12px;overflow-wrap:anywhere}
+.admin-data .node-table th{background:var(--track);font-size:11px;font-weight:540;border:none;padding:10px 9px}
+.admin-data .node-table th:first-child{border-radius:10px 0 0 10px}
+.admin-data .node-table th:last-child{border-radius:0 10px 10px 0}
+.admin-data .node-table td{padding:12px 9px;vertical-align:middle}
+.admin-data .node-table tr:last-child td{border-bottom:0}
+.admin-data .node-table tbody tr:hover{background:var(--inset)}
+.admin-data .node-table :is(th,td):last-child{text-align:right}
+.admin-data .node-table strong{font-weight:570}
+.admin-data .node-table small,.admin-data .node-table .agent-version-status{font-size:11px;color:var(--muted);line-height:1.5}
+.admin-data .node-table .expiry-due,.admin-data .server-health .server-offline-duration,.admin-data .deploy-status.failed{color:var(--danger-ink)}
+/* Release comparison and Agent jobs */
+.release-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.release-pair{display:grid;grid-template-columns:minmax(0,1fr) 20px minmax(0,1fr);align-items:center;gap:10px;padding:17px 21px;border-radius:15px;background:var(--inset);border:1px solid var(--line)}
+.release-pair h3{grid-column:1/-1;display:flex;gap:9px;align-items:center;font-size:14px;font-weight:600;margin:0 0 2px}
+.release-pair h3 i{display:grid;place-items:center;width:31px;height:31px;border-radius:10px;color:var(--accent);background:var(--accent-wash)}
+.release-pair svg{height:18px;width:18px}
+.release-pair>svg{color:var(--muted)}
+.release-value{min-width:0;overflow-wrap:anywhere}
+.release-value span{font-size:11px;color:var(--muted)}
+.release-value strong{display:block;font-size:21px;font-weight:580;letter-spacing:-.4px;line-height:1.2;margin-top:4px;font-variant-numeric:tabular-nums}
+.release-value:last-child{text-align:right}
+.release-value:last-child strong{color:var(--accent)}
+.panel-update-bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-top:16px}
+.panel-update-bar>div:first-child{flex:1 1 350px;min-width:0}
+.admin-data .panel-update-bar p{margin:3px 0;font-size:11px;line-height:1.6}
+.admin-data .panel-update-bar .version-check-status{color:var(--text);font-size:12px;margin-top:0}
+.admin-data .version-update-actions{margin:0;gap:8px}
+.admin-data .version-update-actions button,.admin-data .agent-maintenance-toolbar button{font-size:12px;padding:8px 12px}
+.admin-data .fleet-box .admin-section-heading{margin-bottom:14px}
+.agent-progress{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;min-width:50%;font-variant-numeric:tabular-nums}
+.agent-progress span{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;color:var(--muted);font-size:11px;white-space:nowrap}
+.agent-progress span+span{border-left:1px solid var(--line)}
+.agent-progress strong{line-height:1.2;font-size:18px;font-weight:560}
+.agent-progress .has-tasks strong{color:var(--accent)}
+.agent-progress .has-tasks:last-child strong{color:var(--danger-ink)}
+.admin-data .agent-maintenance-toolbar{border-top:1px solid var(--line);padding-top:14px;margin:0 0 12px;gap:10px}
+.admin-data .agent-task-table{min-width:0}
+.admin-data .agent-task-table input[type=checkbox]{display:block;width:18px;height:18px;margin:0}
+.admin-data .agent-task-table th:first-child{width:55px}
+.admin-data .agent-task-table th:last-child{width:208px}
+.admin-data .agent-task-table td{min-width:0}
+.admin-data .agent-task-table .compact-button{font-size:11px;padding:7px 9px;margin:3px}
+.admin-data .agent-task-table .agent-version{margin-top:3px}
+.admin-data .agent-task-table .task-state.done{color:var(--accent)}
+.admin-data .agent-task-table .task-state.failed{color:var(--danger-ink)}
+@container admin (width < 830px){
+ .admin-data .fleet-box .admin-section-heading{display:block}
+ .agent-progress{margin-top:15px;padding:12px 0;border-radius:12px;background:var(--inset)}
+ .admin-data .agent-maintenance-toolbar{border:0;padding:0}
+ .admin-data .agent-task-table th:last-child{width:125px}
+ .release-pair{gap:8px;padding:13px}
+ .release-value strong{font-size:18px}
+}
+@container admin (width < 680px){
+ .admin-data .agent-task-table{display:block}
+ .admin-data .agent-task-table thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ .admin-data .agent-task-table tbody{display:grid;gap:10px}
+ .admin-data .agent-task-table tbody tr{display:grid;grid-template-columns:20px minmax(0,1fr) minmax(0,1fr);min-width:0;gap:10px;padding:14px;border:1px solid var(--line);border-radius:15px;background:var(--inset)}
+ .admin-data .agent-task-table tbody td{padding:0;border:none}
+ .admin-data .agent-task-table .agent-row-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}
+ .admin-data .agent-task-table .compact-button{flex:1;margin:0;min-height:36px}
+ .admin-data .agent-maintenance-toolbar .check-field{width:100%;min-height:28px}
+ .admin-data .agent-maintenance-toolbar button{flex:1}
+}
+@container admin (width < 570px){
+ .release-grid{grid-template-columns:minmax(0,1fr);gap:9px}
+ .release-pair{grid-template-columns:minmax(0,.95fr) minmax(0,1fr) 14px minmax(0,1fr);padding:13px 11px;gap:6px}
+ .release-pair h3{grid-column:auto;font-size:13px;gap:6px}
+ .release-pair h3 i{width:24px;height:26px;border-radius:7px}
+ .release-pair svg{width:15px;height:15px}
+ .release-value strong{font-size:16px}
+ .admin-data .panel-update-bar>.version-update-actions{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .admin-data .panel-update-bar .version-update-actions button{font-size:11px;padding:8px 5px;min-height:36px}
+ .admin-data .version-update-actions .version-update-actions{grid-column:1/-1}
+ .admin-data .version-update-actions .primary-button{width:100%}
+ .agent-progress strong{font-size:16px}
+ .agent-progress span{font-size:10px}
+}
+@container admin (width < 375px){
+ .release-pair{grid-template-columns:minmax(0,.78fr) minmax(0,1fr) 12px minmax(0,1fr)}
+ .release-pair h3 i{display:none}
+ .admin-data .agent-task-table tbody tr{grid-template-columns:20px minmax(0,1fr);gap:10px}
+ .admin-data .agent-task-table td:nth-child(3){grid-column:2}
+ .agent-progress{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:12px}
+ .agent-progress span:nth-child(4){border:0}
+}
+
+/* List views */
+.admin-list-view .admin-page-heading{padding:20px 0}
+.admin-list-view .admin-page-heading h1{margin:0;font-size:21px;font-weight:600}
+.admin-list-view .admin-data .admin-box{border-radius:16px;padding:0 21px}
+.admin-list-view .admin-data .node-table{font-size:13px}
+.admin-list-view .admin-data .node-table th{background:none;border-bottom:1px solid var(--line);border-radius:0;padding:12px 9px;color:var(--muted);font-size:12px;font-weight:450}
+.admin-list-view .node-table :is(td,th):first-child{padding-left:0}
+.admin-list-view .node-table :is(td,th):last-child{padding-right:0}
+.admin-list-view .node-table small{display:block;font-size:12px;line-height:1.5;margin-top:2px}
+.admin-list-view .node-table strong{font-weight:540}
+.admin-list-view .node-table tbody tr:hover{background:color-mix(in srgb,var(--accent) 3%,transparent)}
+.list-toolbar,.overview-footer{display:flex;align-items:center;gap:12px;justify-content:space-between}
+.list-toolbar{min-height:68px;border-bottom:1px solid var(--line)}
+.list-toolbar button,.list-toolbar .server-search input{min-height:36px;font-size:12px}
+.list-toolbar .primary-button,.list-toolbar .secondary-button{flex:none;padding:8px 13px;border-radius:9px}
+.list-tabs{display:flex;gap:24px;align-self:stretch}
+.list-tabs .list-tab{display:inline-flex;align-items:center;justify-content:center;gap:6px;color:var(--muted);font-size:13px;position:relative;white-space:nowrap}
+.list-tab span,.resource-cell,.budget-table,.renewal-table{font-variant-numeric:tabular-nums}
+.list-tab span{font-size:12px}
+.list-tab:hover,.list-tab[aria-pressed=true]{color:var(--accent)}
+.list-tab[aria-pressed=true]{font-weight:620}
+.list-tab[aria-pressed=true]:after{content:"";position:absolute;inset:auto 0 -1px;height:2px;background:currentColor}
+.overview-footer{padding:8px 0;border-top:1px solid var(--line);color:var(--muted);font-size:12px}
+.admin-data .table-button{display:inline-flex;align-items:center;justify-content:center;width:auto;min-height:32px;margin:0;padding:4px 2px;font-size:12px;color:var(--accent);white-space:nowrap}
+.admin-data .table-button:hover{text-decoration:underline;text-underline-offset:4px}
+.admin-data .table-button svg{width:15px;height:15px;flex:none}
+.admin-data .table-button.danger-text{color:var(--danger-ink)}
+.admin-data .overview-footer button{flex-direction:row-reverse}
+.admin-data .row-actions{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:2px 12px}
+.admin-data .inventory-table th:first-child{width:23%}
+.admin-data .inventory-table th:nth-child(2){width:21%}
+.admin-data .inventory-table th:nth-child(3){width:20%}
+.admin-data .is-compact th:last-child{width:150px}
+.admin-data .is-managed th:last-child{width:225px}
+.admin-data .admin-server-filters{margin:0}
+.admin-data .inventory-table .agent-version:first-of-type{display:inline-block;margin:0 0 0 8px}
+.admin-data .inventory-table .agent-version.expiry-line{display:block;margin:3px 0 0}
+.admin-data .node-identity,.admin-data .admin-node-name{display:flex;align-items:center;gap:10px;min-width:0}
+.admin-data .admin-node-name>div{min-width:0}
+.admin-data .admin-node-name strong{white-space:normal;max-width:none;font-size:14px;overflow:visible}
+.admin-data .admin-node-name .flag-wrap{width:23px;height:19px;border:0;border-radius:0;box-shadow:none;background:none;flex:none}
+.admin-data .admin-node-name .flag-wrap :is(svg,.country-flag){width:22px;height:auto;max-width:100%}
+.admin-data .inventory-table .status-badge{display:inline-flex;padding:0;margin:0;gap:6px;font-size:12px;background:none}
+.admin-data .inventory-table .status-badge.is-pending{color:var(--warning)}
+.admin-data .is-pending .status-dot{background:currentColor}
+.admin-data .address-cell code{font-size:13px;font-family:inherit;color:var(--text)}
+.node-addresses summary,.billing-guide summary{list-style:none;cursor:pointer;width:fit-content;max-width:100%}
+.node-addresses summary::-webkit-details-marker,.billing-guide summary::-webkit-details-marker{display:none}
+.node-addresses summary:after,.billing-guide summary:after{content:"";display:inline-block;width:5px;height:5px;margin:0 2px 3px 7px;border:solid var(--muted);border-width:0 1px 1px 0;transform:rotate(45deg)}
+.node-addresses[open] summary:after,.billing-guide[open] summary:after{transform:rotate(225deg);margin-bottom:0}
+.node-addresses summary:hover code,.billing-guide summary:hover{color:var(--accent)}
+.node-addresses summary:focus-visible,.billing-guide summary:focus-visible,.drag-grip:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.resource-cell>div{display:flex;align-items:baseline;justify-content:space-between;max-width:96px;gap:6px;font-size:12px}
+.resource-cell>div span{white-space:nowrap}
+.resource-cell .resource-high{color:var(--warning)}
+.admin-data .server-health{max-width:none;min-width:0;gap:1px}
+.admin-data .server-health button{font-size:11px;min-height:22px;padding:2px 0}
+.list-toolbar .server-search{position:relative;min-width:0;margin:0 0 0 auto;width:min(250px,27cqi)}
+.list-toolbar .server-search svg{position:absolute;top:50%;left:10px;transform:translateY(-50%);width:16px;height:16px;pointer-events:none}
+.list-toolbar .server-search input{padding:8px 10px 8px 32px}
+.admin-data .inventory-toggle{flex-direction:row-reverse}
+.inventory-toggle[aria-expanded=true] svg{transform:rotate(180deg)}
+.admin-data .server-search-fields{grid-template-columns:repeat(3,minmax(0,1fr)) auto auto;align-items:center;gap:9px;margin:0;padding:12px 0;border-bottom:1px solid var(--line)}
+.admin-data .server-search-fields[hidden]{display:none}
+.admin-data .server-search-fields select,.admin-data .server-filter-reset{padding:8px;font-size:12px;min-height:36px}
+.admin-data .server-filter-summary{font-size:12px;margin:0}
+.admin-data .drag-grip{width:24px;height:36px;margin-left:-5px;flex:none;display:grid;place-content:center;color:var(--offline);cursor:grab;touch-action:none;border-radius:6px}
+.drag-grip:before{content:"";width:12px;height:18px;background:radial-gradient(circle,currentColor 1.2px,transparent 1.5px) 0 0/6px 6px}
+.drag-grip:hover,.drag-grip:focus-visible{background:var(--accent-wash);color:var(--accent)}
+.is-managed tr:has(.drag-grip){cursor:grab;user-select:none}
+.is-managed tr:has(.drag-grip) code{user-select:text}
+@media(prefers-reduced-motion:no-preference){
+ .is-managed .is-sorting tr:not(.is-dragging){transition:transform .14s ease-out}
+}
+.admin-list-view .is-managed tbody tr.is-dragging,
+.admin-list-view .is-managed tbody tr.is-dragging:hover{
+ position:relative;z-index:2;cursor:grabbing;will-change:transform;
+ --lift:color-mix(in srgb,var(--bg) 95%,var(--accent));
+ background:var(--lift);border-radius:9px;
+ box-shadow:0 0 0 4px var(--lift),0 0 0 5px var(--line),0 9px 24px rgba(15,38,45,.2);
+}
+.is-managed tr.is-dragging .drag-grip{cursor:grabbing;color:var(--accent)}
+@media(forced-colors:active){
+ .is-managed tr.is-dragging{outline:2px solid Highlight}
+}
+.is-managed tr.drop-before td{box-shadow:inset 0 2px var(--accent)}
+.is-managed tr.drop-after td{box-shadow:inset 0 -2px var(--accent)}
+
+/* Budget and renewals */
+.admin-data .billing-layout .admin-section-heading{min-height:56px;margin:0;padding:14px 0;border-bottom:1px solid var(--line);flex-wrap:wrap;gap:8px}
+.admin-data .billing-layout h2{font-size:15px;font-weight:580}
+.billing-guide{color:var(--muted);font-size:12px}
+.billing-guide[open]{flex-basis:100%}
+.billing-guide p{margin:8px 0 0}
+.admin-data .billing-box .form-footnote,.admin-data .billing-content .admin-empty{margin:12px 0 0;padding:0 0 15px;text-align:left;background:none}
+.admin-data .billing-card{border:0;border-radius:0;background:none;padding:0}
+.admin-data .budget-table :is(td,th):not(:first-child){text-align:right}
+.admin-data .billing-card td{font-size:14px;padding-block:15px}
+.admin-data .currency-heading small{display:inline;margin:0 0 0 9px}
+.billing-overdue,.billing-unpriced{color:var(--warning)}
+.admin-data .renewal-table th:first-child{width:27%}
+.admin-data .renewal-table th:nth-child(2){width:25%}
+.admin-data .renewal-table th:nth-child(3){width:24%}
+.admin-data .renewal-table th:last-child{width:70px}
+.reminder-state{font-size:12px;color:var(--muted)}
+.reminder-state.enabled{color:var(--accent)}
+@container admin (width < 925px){
+ .admin-list-view .admin-data .admin-box{padding:0 16px}
+ .list-tabs{gap:16px}
+ .admin-data .inventory-table th:first-child{width:25%}
+ .admin-data .inventory-table th:nth-child(2){width:21%}
+ .admin-data .inventory-table th:nth-child(3){width:20%}
+ .admin-data .is-managed th:last-child{width:122px}
+ .admin-data .is-compact th:last-child{width:126px}
+ .admin-data .is-managed .row-actions{display:grid;grid-template-columns:repeat(2,auto);gap:0 8px;justify-items:end}
+ .admin-data .node-identity,.admin-data .admin-node-name{gap:7px}
+ .admin-data .billing-card td{font-size:13px}
+}
+@container admin (width < 805px){
+ .admin-data .inventory-table{display:block}
+ .admin-data .inventory-table thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
+ .admin-data .inventory-table tbody{display:block}
+ .admin-data .inventory-table tbody tr{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;align-items:center;gap:9px 14px;padding:15px 0;border-bottom:1px solid var(--line)}
+ .admin-data .inventory-table tbody tr:last-child{border-bottom:none}
+ .admin-list-view .admin-data .inventory-table td{display:block;min-width:0;border:none;padding:0}
+ .inventory-table .identity-cell{grid-area:1/1}
+ .inventory-table .address-cell{grid-area:2/1}
+ .inventory-table .state-cell{grid-area:1/2}
+ .inventory-table .resource-cell,.inventory-table .connection-cell{grid-area:2/2}
+ .inventory-table .actions-cell{grid-area:1/3/3/4}
+ .admin-data .is-managed .address-cell{padding-left:0}
+ .admin-data .is-managed tr:has(.drag-grip) .address-cell{padding-left:26px}
+ .admin-data .inventory-table .status-badge{font-size:12px}
+ .admin-data .inventory-table small{font-size:11px}
+ .admin-data .inventory-table .ssh-action{gap:4px}
+ .admin-data .inventory-table .table-button{min-height:35px}
+ .admin-data .inventory-table .server-health{flex-direction:row;align-items:center;gap:2px 9px;flex-wrap:wrap}
+ .admin-data .inventory-table .server-health button{min-height:28px}
+ .admin-data .resource-cell>div small{margin:0}
+ .admin-data .is-managed .row-actions{gap:3px 11px}
+ .admin-data .inventory-table .agent-version:first-of-type{margin-left:5px}
+ .is-managed tr.drop-before td,.is-managed tr.drop-after td{box-shadow:none}
+ .is-managed tr.drop-before{box-shadow:inset 0 2px var(--accent)}
+ .is-managed tr.drop-after{box-shadow:inset 0 -2px var(--accent)}
+ .list-toolbar{gap:8px;min-height:60px}
+ .list-tabs{gap:13px}
+ .list-tabs .list-tab{padding-inline:1px;gap:4px;font-size:12px}
+ .list-toolbar :is(.secondary-button,.primary-button){padding:7px 10px}
+ .list-toolbar .server-search{width:auto;flex:1}
+}
+@container admin (width < 700px){
+ .admin-data .inventory-box .list-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;row-gap:12px;padding-bottom:12px}
+ .inventory-box .list-tabs{grid-area:1/1;min-height:55px}
+ .inventory-box .primary-button{grid-area:1/2}
+ .inventory-box .server-search{grid-area:2/1;margin:0}
+ .inventory-box .inventory-toggle{grid-area:2/2;justify-content:center}
+ .admin-data .server-search-fields{grid-template-columns:1fr 1fr;gap:8px}
+ .admin-data .server-filter-reset{width:100%}
+ .admin-data .server-filter-summary{grid-column:1/-1;margin:0}
+ .admin-list-view .admin-data .billing-card td{font-size:12px}
+ .admin-data .budget-table .currency-heading small{display:block;margin:3px 0 0}
+}
+@container admin (width < 620px){
+ .admin-list-view .admin-data .admin-box{padding:0 14px}
+ .overview-box .list-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+ .list-tabs{gap:12px}
+ .admin-data .inventory-table tbody tr{grid-template-columns:minmax(0,1fr) auto;gap:5px 7px;padding:14px 0 9px;align-items:start}
+ .admin-data .admin-node-name strong{font-size:13px}
+ .admin-data .admin-node-name .flag-wrap{width:20px}
+ .admin-data .admin-node-name .flag-wrap :is(svg,.country-flag){width:19px}
+ .admin-data .inventory-table .state-cell{text-align:right;max-width:144px}
+ .admin-data .inventory-table .agent-version:first-of-type:not(.expiry-line){display:inline-block;margin:0 0 0 5px}
+ .admin-data .address-cell code{font-size:12px}
+ .admin-data .address-cell{grid-column:1/-1}
+ .admin-data .inventory-table .address-cell summary{padding-block:3px}
+ .admin-list-view .admin-data .inventory-table .address-cell{display:flex;gap:4px 10px;align-items:baseline;flex-wrap:wrap}
+ .admin-data .inventory-table .address-cell>small{margin:0}
+ .admin-data .inventory-table .address-cell>details[open]{width:100%}
+ .admin-data .is-managed tr:has(.drag-grip) .address-cell{padding-left:0}
+ .admin-data .drag-grip{min-width:28px;height:40px;margin-left:-6px}
+ .admin-data .inventory-table .actions-cell{grid-area:3/2;align-self:center}
+ .admin-data .inventory-table .resource-cell,.admin-data .inventory-table .connection-cell{grid-area:3/1;align-self:center}
+ .admin-data .resource-cell>div{font-size:11px;justify-content:flex-start;gap:7px}
+ .admin-data .resource-cell small{min-width:25px}
+ .admin-data .is-compact .row-actions{gap:9px}
+ .admin-data .inventory-table .row-actions .table-button{min-height:39px}
+ .admin-data .is-managed .connection-cell{grid-column:1/-1}
+ .admin-data .is-managed .actions-cell{grid-area:4/1/5/3}
+ .admin-data .is-managed .row-actions{display:flex;justify-content:space-between;gap:3px 10px}
+ .admin-data .is-managed .row-actions .table-button{min-width:44px}
+ .admin-data .inventory-table .server-health{justify-content:space-between}
+ .admin-data .inventory-table .server-health button{font-size:12px}
+ .overview-footer{padding:5px 0}
+ .admin-list-view .admin-data .billing-layout .admin-section-heading{min-height:50px;padding:10px 0}
+ .admin-data .billing-layout table,.admin-data .billing-layout tbody{display:block}
+ .admin-data .billing-layout thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
+ .admin-data .billing-layout tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px 10px;border-bottom:1px solid var(--line);padding:14px 0;align-items:center}
+ .admin-data .billing-layout tbody tr:last-child{border-bottom:0}
+ .admin-list-view .admin-data .billing-layout tbody td{display:block;border:none;padding:0;text-align:left;min-width:0;font-size:13px}
+ .admin-data .billing-layout .currency-heading{grid-column:1/-1}
+ .admin-data .billing-layout .currency-heading small{display:inline;margin-left:8px}
+ .admin-data .billing-layout .currency-heading strong{font-size:14px}
+ .budget-table td[data-label]:before,.renewal-table td:nth-child(2):before,.renewal-table td:nth-child(3):before{display:block;font-size:11px;color:var(--muted);margin-bottom:3px}
+ .budget-table td[data-label]:before{content:attr(data-label)}
+ .admin-data .billing-layout .renewal-table tbody tr{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:9px}
+ .renewal-table td:first-child{grid-column:1/3}
+ .renewal-table td:nth-child(2):before{content:"每期金额"}
+ .renewal-table td:nth-child(3):before{content:"到期时间"}
+ .renewal-table td:nth-child(4){grid-area:1/3;justify-self:end}
+ .renewal-table td:nth-child(5){justify-self:end}
+ .renewal-table .reminder-state:before{content:"提醒"}
+ .admin-data .renewal-table .table-button{min-width:40px;min-height:38px}
+}
+@container admin (width < 405px){
+ .admin-data .inventory-box .list-toolbar{gap:10px 7px}
+ .admin-data .inventory-box .primary-button,.admin-data .inventory-box .secondary-button{padding:7px 10px;font-size:11px}
+ .admin-data .list-tab,.admin-data .list-tab span{font-size:11px}
+ .admin-data .list-tabs{gap:10px}
+ .admin-data .overview-box .primary-button{font-size:11px;padding:7px 9px}
+ .admin-data .inventory-table .state-cell{max-width:136px}
+ .admin-data .inventory-table .table-button,.admin-data .billing-layout .reminder-state{font-size:11px}
+ .admin-data .inventory-table .table-button svg{width:14px}
+ .admin-data .inventory-table .node-identity{gap:4px}
+ .admin-data .inventory-table .admin-node-name{gap:6px}
+ .admin-data .inventory-table .inventory-group{font-size:10px}
+ .admin-list-view .admin-data .billing-layout tbody td{font-size:12px}
+}
+@container admin (width < 367px){
+ .admin-data .overview-box .list-tabs{justify-content:space-between;gap:4px}
+ .admin-data .overview-box .primary-button{width:34px;padding:0;justify-content:center;font-size:0;gap:0}
+ .admin-data .overview-box .primary-button svg{width:16px;height:16px}
+}
+@container admin (width < 327px){
+ .admin-data .inventory-box .list-tabs{gap:7px}
+ .admin-data .list-tab{gap:3px}
+ .admin-data .inventory-box .primary-button svg{display:none}
+ .admin-data .inventory-table .state-cell{max-width:122px}
+ .admin-data .inventory-table .agent-version:first-of-type:not(.expiry-line){display:block;margin:2px 0 0}
+ .admin-data .inventory-table .state-cell small{font-size:10px}
+ .admin-list-view .admin-data .renewal-table td:nth-child(4) .reminder-state:before{content:""}
+}

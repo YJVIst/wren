@@ -11,7 +11,7 @@
 .toolbar .tab.active{color:var(--accent)}
 .filter-controls{display:flex;align-items:center;justify-content:flex-end;gap:10px;min-width:0;flex:1}
 .search-field{display:flex;align-items:center;gap:9px;padding:0 12px;width:min(100%,260px);min-width:0}
-.search-icon svg,.select-wrap svg{width:16px;height:16px;color:var(--quiet)}
+.search-icon svg,.select-chevron svg{width:16px;height:16px;color:var(--quiet)}
 .search-field input{width:100%;border:0;background:transparent;color:var(--text);font-size:13px;padding:6px 0;outline:none}
 .search-field:focus-within,.select-wrap:focus-within{outline:2px solid var(--focus);outline-offset:2px}
 .search-field input::placeholder{color:var(--quiet)}
@@ -22,9 +22,35 @@
 .select-wrap select{background:transparent;border:0;color:var(--text);padding:0 24px 0 35px;font-size:13px;height:100%;width:100%;cursor:pointer;text-overflow:ellipsis;outline:none}
 .select-wrap option{color:var(--text);background:var(--bg)}
 .select-wrap>span:not(.sr-only){position:absolute;pointer-events:none}
-.select-wrap>span:first-child{left:12px}
+.select-wrap>.filter-icon{left:11px}
 .select-wrap>.select-chevron{right:8px}
 .select-chevron svg{width:14px}
+.filter-icon{display:inline-grid;place-items:center;flex:none;width:18px;height:18px;color:var(--accent)}
+.filter-icon svg{width:17px;height:17px;stroke-width:1.7}
+.filter-icon .country-flag{display:block;width:100%;height:auto;max-height:15px;object-fit:contain;border-radius:2px;box-shadow:0 0 0 .5px var(--line)}
+@supports (appearance:base-select) and selector(::picker(select)){
+ .select-wrap select,.select-wrap select::picker(select){appearance:base-select}
+ .select-wrap select{min-width:0;align-items:center;white-space:nowrap;overflow:hidden}
+ .select-wrap selectedcontent{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .select-wrap selectedcontent .filter-icon,.select-wrap select::picker-icon{display:none}
+ .select-wrap select:open+.select-chevron{transform:rotate(180deg)}
+ .select-wrap select::picker(select){
+  width:max-content;min-width: max(168px,anchor-size(width));max-width:min(280px,calc(100vw - 24px));max-height:min(320px,48dvh);
+  margin-block:7px;padding:5px;border:1px solid var(--edge);border-radius:15px;background:var(--dialog);color:var(--text);
+  box-shadow:0 12px 32px -9px rgba(17,42,52,.28),inset 0 0 0 1px var(--line);
+  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);overscroll-behavior:contain;scrollbar-width:thin;
+ }
+ .select-wrap option{
+  display:flex;align-items:center;gap:10px;min-height:39px;padding:8px 11px;border-radius:10px;
+  background:transparent;cursor:pointer;font:inherit;font-size:13px;white-space:normal;
+ }
+ .filter-option-label{min-width:0;overflow-wrap:anywhere}
+ .select-wrap option::checkmark{order:1;margin-inline-start:auto;color:var(--accent);font-weight:650}
+ .select-wrap option:checked{font-weight:600;color:var(--accent);background:var(--accent-wash)}
+ .select-wrap option:not(:checked):hover{background:var(--track)}
+ .select-wrap option:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+ @media(pointer:coarse){.select-wrap option{min-height:44px;font-size:14px}}
+}
 .list-caption:not(.sr-only){display:flex;align-items:center;gap:12px;margin:-6px 0 14px;color:var(--muted);font-size:12px}
 #reset-board{padding:4px 0;color:var(--accent);font-weight:600}
 #reset-board:hover{text-decoration:underline}
@@ -102,7 +128,7 @@
  .toolbar .tab{padding-inline:9px}
  .select-filters{width:340px}
  .select-wrap select{padding:0 23px 0 29px;font-size:12px}
- .select-wrap>span:first-child{left:9px}
+ .select-wrap>.filter-icon{left:7px}
  .select-wrap>.select-chevron{right:6px}
 }
 @media(max-width:1000px){
@@ -135,7 +161,7 @@
  .toolbar .tab span{font-size:11px}
  .filter-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
  .search-field,.select-filters{width:100%;min-width:0}
- .select-wrap select{padding:0 21px 0 30px}
+ .select-wrap select{padding:0 22px 0 30px}
  .search-field kbd{display:none}
  .list-caption:not(.sr-only){margin:-6px 0 8px}
  .server-grid{gap:14px}
@@ -152,8 +178,8 @@
  .toolbar .status-tabs{max-width:100%;min-width:0}
  .toolbar .tab{flex:1;min-width:0;padding-inline:clamp(4px,1.8vw,9px)}
  .toolbar .tab span{font-size:clamp(10px,2.75vw,11px)}
- .select-wrap select{padding-inline:26px 19px}
- .select-wrap>span:first-child{left:7px}
+ .select-wrap select{padding-inline:28px 21px}
+ .select-wrap>.filter-icon{left:5px}
  .select-wrap>.select-chevron{right:5px}
 }
 @media(max-width:370px){
@@ -163,8 +189,11 @@
  .topbar-actions{gap:6px}
  .brand{font-size:16px;gap:6px}
  .demo-label{gap:4px}
- .select-wrap>span:first-child{display:none}
- .select-wrap select{padding-left:11px}
+ .select-wrap>.filter-icon{left:4px;width:15px}
+ .select-wrap>.filter-icon svg{width:15px;height:15px}
+ .select-wrap select{padding-inline:23px 16px;font-size:11px}
+ .select-wrap>.select-chevron{right:2px}
+ .select-chevron svg{width:12px}
  .dialog-header h2{font-size:18px}
  .dialog-inner{padding:17px}
 }
@@ -241,3 +270,11 @@
 /* Server details must scroll even before the terminal stylesheet is loaded. */
 #node-dialog{scrollbar-width:none}
 #node-dialog::-webkit-scrollbar{display:none;width:0;height:0}
+/* Detail view switch stays available before the optional history module loads. */
+.detail-modes{display:flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:12px;background:var(--inset);margin:0 10px 0 auto}
+.detail-modes button{display:flex;align-items:center;justify-content:center;gap:5px;min-height:30px;padding:0 12px;font-size:12px;border-radius:9px;color:var(--muted)}
+.detail-modes svg{width:15px;height:15px}
+.detail-modes [aria-pressed=true]{color:var(--accent);background:var(--glass-strong);box-shadow:var(--shadow);font-weight:600}
+.weekly-message{font-size:13px;text-align:center;padding:48px 0;color:var(--muted)}
+.weekly-retry{color:var(--accent);padding:8px}
+@media(max-width:400px){.detail-modes{margin-right:5px}.detail-modes button{min-height:34px;padding:0 8px}}

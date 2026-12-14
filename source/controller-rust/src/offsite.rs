@@ -67,7 +67,7 @@ fn segment(s: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
 }
 fn valid_name(s: &str) -> bool {
-    s.starts_with("yuji-") && s.ends_with(".backup") && segment(s)
+    crate::backup::backup_suffix(s).is_some() && s.ends_with(".backup") && segment(s)
 }
 fn endpoint(s: &str) -> ApiResult<Url> {
     let u = Url::parse(s).map_err(|_| err("请输入有效的 HTTPS 存储地址"))?;
@@ -468,7 +468,9 @@ pub async fn api(app: App, c: Context, body: Vec<u8>) -> ApiResult<ApiReply> {
                         }
                         let backup: Value =
                             serde_json::from_slice(&b).map_err(|_| err("备份格式不正确"))?;
-                        Ok(ApiReply::ok(json!({"name":o.name,"backup":backup})))
+                        Ok(ApiReply::ok(
+                            json!({"name":crate::backup::download_name(&o.name),"backup":backup}),
+                        ))
                     } else {
                         remote.prepare().await?;
                         let k = key(&s, &format!("yuji-check-{}.tmp", &token()[..24]));
@@ -657,6 +659,8 @@ mod tests {
                 "secret"
             )
         );
+        assert!(valid_name("wren-123-abcd.backup"));
+        assert!(!valid_name("wren-../escape.backup"));
         assert!(valid_name("yuji-123-abcd.backup"));
         assert!(!valid_name("yuji-../escape.backup"));
     }

@@ -262,7 +262,9 @@ pub async fn api(app: App, c: Context, body: Vec<u8>) -> ApiResult<ApiReply> {
             return Err(error("备份文件过大"));
         }
         let value: Value = serde_json::from_slice(&raw).map_err(|_| error("备份文件不可用"))?;
-        return Ok(ApiReply::ok(json!({"backup":value,"name":input.name})));
+        return Ok(ApiReply::ok(
+            json!({"backup":value,"name":download_name(&input.name)}),
+        ));
     }
     if action == "backup/schedule" && c.method == "POST" {
         if ![0, 6, 12, 24, 168].contains(&input.every_hours) || !(1..=30).contains(&input.keep) {
@@ -308,7 +310,7 @@ pub async fn api(app: App, c: Context, body: Vec<u8>) -> ApiResult<ApiReply> {
         app.guard(&mut i, &c, true, true)?;
         app.record(&mut i, "backup_exported", &c.ip);
         return Ok(ApiReply::ok(
-            json!({"backup":result,"name":format!("yuji-{}-{}.backup",now(),&token()[..8])}),
+            json!({"backup":result,"name":new_backup_name()}),
         ));
     }
     if action == "restore" && c.method == "POST" {
@@ -513,6 +515,7 @@ fn restore(app: &App, i: &mut Inner, mut b: Bundle) -> ApiResult<bool> {
         i.notebook = book;
     }
     i.auth = b.auth;
+    i.weekly.retain_nodes(&b.data.nodes);
     i.data = b.data;
     i.telegram = b.telegram;
     i.ops = b.operations;
@@ -562,8 +565,32 @@ pub fn complete_restore(dir: &std::path::Path) -> Result<(), &'static str> {
     std::fs::remove_file(path).map_err(|_| "restore commit failed")?;
     Ok(())
 }
+fn new_backup_name() -> String {
+    format!("wren-{}-{}.backup", now(), &token()[..8])
+}
+
+pub(crate) fn backup_suffix(name: &str) -> Option<&str> {
+    name.strip_prefix("wren-")
+        .or_else(|| name.strip_prefix("yuji-"))
+}
+
+// Keep the original storage key when reading an existing local or offsite backup.
+pub(crate) fn download_name(name: &str) -> String {
+    match name.strip_prefix("yuji-") {
+        Some(suffix) => format!("wren-{suffix}"),
+        None => name.to_owned(),
+    }
+}
+
+fn backup_time(name: &str) -> u64 {
+    backup_suffix(name)
+        .and_then(|suffix| suffix.split_once('-'))
+        .and_then(|(time, _)| time.parse().ok())
+        .unwrap_or_default()
+}
+
 fn valid_backup(s: &str) -> bool {
-    s.starts_with("yuji-")
+    backup_suffix(s).is_some()
         && s.ends_with(".backup")
         && s.len() < 100
         && s.bytes()
@@ -613,7 +640,7 @@ pub fn start_scheduled(app: &App, force: bool) -> ApiResult<()> {
         let result = result.and_then(|value| {
             let dir = app.0.dir.join("backups");
             std::fs::create_dir_all(&dir).map_err(|_| ApiError::internal())?;
-            let name = format!("yuji-{}-{}.backup", now(), &token()[..8]);
+            let name = new_backup_name();
             atomic_json(&dir.join(&name), &value).map_err(|_| ApiError::internal())?;
             let mut entries = std::fs::read_dir(&dir)
                 .map_err(|_| ApiError::internal())?
@@ -621,7 +648,13 @@ pub fn start_scheduled(app: &App, force: bool) -> ApiResult<()> {
                 .filter(|e| valid_backup(&e.file_name().to_string_lossy()))
                 .map(|e| e.path())
                 .collect::<Vec<_>>();
-            entries.sort();
+            // Sorting by prefix would purge fresh wren backups before legacy yuji files.
+            entries.sort_by_key(|path| {
+                path.file_name()
+                    .and_then(|name| name.to_str())
+                    .map(backup_time)
+                    .unwrap_or_default()
+            });
             let remove = entries.len().saturating_sub(keep);
             for path in entries.into_iter().take(remove) {
                 let _ = std::fs::remove_file(path);
@@ -738,6 +771,34 @@ mod tests {
         let mut bad = packed;
         bad["format"] = json!("other");
         assert!(unpack(bad, "test-backup-passphrase").is_err());
+    }
+    #[test]
+    fn backup_names_preserve_old_files_and_rotate_by_time() {
+        let name = new_backup_name();
+        assert!(valid_backup(&name));
+        assert!(name.starts_with("wren-"));
+        assert_eq!(download_name(&name), name);
+        assert_eq!(
+            download_name("yuji-9-cafebabe.backup"),
+            "wren-9-cafebabe.backup"
+        );
+        let mut files = [
+            "wren-100-ab.backup",
+            "yuji-9-cd.backup",
+            "wren-10-ef.backup",
+        ];
+        assert!(files.iter().all(|name| valid_backup(name)));
+        files.sort_by_key(|name| backup_time(name));
+        assert_eq!(files[0], "yuji-9-cd.backup");
+        assert_eq!(files[2], "wren-100-ab.backup");
+        for bad in [
+            "wren-../escape.backup",
+            "yuji-../escape.backup",
+            "other-123.backup",
+            "wren-123.tmp",
+        ] {
+            assert!(!valid_backup(bad));
+        }
     }
     #[test]
     fn traversal_and_versions() {

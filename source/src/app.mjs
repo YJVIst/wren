@@ -1,3 +1,4 @@
+import {boardFilter} from './board-filters.mjs';
 import {subscribeBoard} from './board-stream.mjs';
 import {alignChartTimeline,chartPlaybackDelayMs,chartWindowMs,historyPath,historyTransition,timedHistoryPath} from './board-history.mjs';
 import {createPager} from './pagination.mjs';
@@ -19,6 +20,9 @@ const glyphs={book:['M5 4h13a1 1 0 0 1 1 1v15H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2','
 
  search:['M21 21l-4.4-4.4','M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0'],
  globe:['M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0','M3 12h18','M12 3c4 4 4 14 0 18-4-4-4-14 0-18'],
+ folder:['M3 7V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z','M3 10h18'],
+ inbox:['m3 13 3-9h12l3 9v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z','M3 13h5l2 3h4l2-3h5'],
+ alphabet:['M6 4v16m-3-3 3 3 3-3','m13 10 3-7 3 7m-5-2h4m-5 6h6l-6 7h6'],
  sort:['M8 4v16m-4-4 4 4 4-4','M15 5h6m-6 5h4m-4 5h2'],
  chevron:['m8 10 4 4 4-4'],arrow:['m9 6 6 6-6 6'],
  cpu:['M7 7h10v10H7z','M9 10h5v4H9z','M9 3v4m6-4v4M9 17v4m6-4v4M3 9h4m-4 6h4m10-6h4m-4 6h4'],
@@ -378,7 +382,7 @@ function syncCards(list){
   patchCard(v,n,record);
  }
 }
-function filtered(){const q=state.query.normalize('NFKC').toLocaleLowerCase();const list=nodes.filter(n=>(state.status==='all'||(state.status==='online')===n.online)&&(state.country==='all'||n.country===state.country)&&(state.group==='all'||'g:'+n.group===state.group)&&(!q||[n.name,n.group,n.country,n.city,n.cpuModel,n.arch].join(' ').normalize('NFKC').toLocaleLowerCase().includes(q)));if(state.sort==='cpu')list.sort((a,b)=>(b.online?b.cpu:-1)-(a.online?a.cpu:-1));if(state.sort==='memory')list.sort((a,b)=>(b.online?percent(b.memory.used,b.memory.total):-1)-(a.online?percent(a.memory.used,a.memory.total):-1));if(state.sort==='name')list.sort((a,b)=>a.name.localeCompare(b.name));if(state.sort==='default')list.sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned)||(a.order||0)-(b.order||0));return list;}
+function filtered(){const q=state.query.normalize('NFKC').toLocaleLowerCase();const list=nodes.filter(n=>(state.status==='all'||(state.status==='online')===n.online)&&(state.country==='all'||n.country===state.country)&&(state.group==='all'||'g:'+(n.group||'')===state.group)&&(!q||[n.name,n.group,n.country,n.city,n.cpuModel,n.arch].join(' ').normalize('NFKC').toLocaleLowerCase().includes(q)));if(state.sort==='cpu')list.sort((a,b)=>(b.online?b.cpu:-1)-(a.online?a.cpu:-1));if(state.sort==='memory')list.sort((a,b)=>(b.online?percent(b.memory.used,b.memory.total):-1)-(a.online?percent(a.memory.used,a.memory.total):-1));if(state.sort==='name')list.sort((a,b)=>a.name.localeCompare(b.name));if(state.sort==='default')list.sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned)||(a.order||0)-(b.order||0));return list;}
 const boardPager=createPager(el,()=>{render();$('#server-grid').scrollIntoView({block:'start'});},60,'服务器看板');
 $('#server-grid').after(boardPager.root);
 function render(){
@@ -403,17 +407,20 @@ function applyTheme(theme){document.documentElement.dataset.theme=theme;$('#them
 let storedTheme;try{storedTheme=localStorage.getItem('vistart-probe-theme');}catch{}
 applyTheme(['light','dark'].includes(storedTheme)?storedTheme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
 $('#theme-toggle').addEventListener('click',()=>applyTheme(document.documentElement.dataset.theme==='dark'?'light':'dark'));
-for(const [selector,name]of [['.search-icon','search'],['.region-icon','globe'],['.group-icon','grid'],['.sort-icon','sort'],['.empty-icon','search'],['#dialog-close','close']])$(selector).replaceChildren(icon(name));
+for(const [selector,name]of [['.search-icon','search'],['.empty-icon','search'],['#dialog-close','close']])$(selector).replaceChildren(icon(name));
 for(const elem of document.querySelectorAll('.select-chevron'))elem.replaceChildren(icon('chevron'));
-for(const country of [...new Set(nodes.map(n=>n.country))]){const opt=el('option','',country);opt.value=country;$('#country-filter').append(opt);}
+const codeByCountry=new Map(Array.from(countryByCode,([code,country])=>[country.name,code]));
+function filterChanged(key){
+ return value=>{state[key]=value;boardPager.reset();render();};
+}
+const countryFilter=boardFilter($('#country-filter'),value=>flag(codeByCountry.get(value)),filterChanged('country'));
+const groupFilter=boardFilter($('#group-filter'),value=>icon(value==='all'?'grid':value==='g:'?'inbox':'folder'),filterChanged('group'));
+const sortFilter=boardFilter($('#sort'),value=>icon(({cpu:'cpu',memory:'memory',name:'alphabet'})[value]||'sort'),filterChanged('sort'));
 for(const button of document.querySelectorAll('[data-status]'))button.addEventListener('click',()=>{state.status=button.dataset.status;boardPager.reset();render();});
 $('#search').addEventListener('input',event=>{state.query=event.target.value.trim().slice(0,100);boardPager.reset();render();});
-$('#country-filter').addEventListener('change',event=>{state.country=event.target.value;boardPager.reset();render();});
-$('#group-filter').addEventListener('change',event=>{state.group=event.target.value;boardPager.reset();render();});
-$('#sort').addEventListener('change',event=>{state.sort=event.target.value;boardPager.reset();render();});
 function clearFilters(){
  state.query='';state.status='all';state.country='all';state.group='all';state.sort='default';
- $('#group-filter').value='all';$('#search').value='';$('#country-filter').value='all';$('#sort').value='default';
+ $('#search').value='';countryFilter.sync(state.country);groupFilter.sync(state.group);sortFilter.sync(state.sort);
  boardPager.reset();render();$('#search').focus();
 }
 $('#clear-filters').addEventListener('click',clearFilters);
@@ -476,6 +483,51 @@ function coreUsageSection(){
   renderPage();
  }};
 }
+let weeklyStyle;
+function detailModes(id,live,history){
+ const group=el('div','detail-modes'),realtime=el('button','','实时'),week=el('button');
+ group.setAttribute('role','group');group.setAttribute('aria-label','详情视图');
+ const rangeLabel=el('span','','近 7 天');
+ week.append(icon('clock'),rangeLabel);group.append(realtime,week);$('#dialog-close').before(group);
+ let controller;
+ const selection={range:168,metric:'cpu'};
+ function switchMode(active){
+  live.hidden=active;history.hidden=!active;
+  realtime.setAttribute('aria-pressed',String(!active));week.setAttribute('aria-pressed',String(active));
+  $('#node-dialog').scrollTop=0;
+ }
+ function cancel(){controller?.abort();}
+ async function load(){
+  cancel();
+  switchMode(true);
+  controller=new AbortController();
+  const request=controller,{signal}=request;
+  const timeout=setTimeout(()=>request.abort('timeout'),12000);
+  const message=el('p','weekly-message','正在获取历史数据…');message.setAttribute('role','status');
+  history.replaceChildren(message);
+  const audience=admin?.isAdmin()?'admin':'public';
+  try{
+   weeklyStyle??=loadStyle('./weekly.css').catch(e=>{weeklyStyle=null;throw e;});
+   const [{renderWeek},data]=await Promise.all([
+    import('./weekly.mjs'),
+    fetch('/api/'+audience+'/history/'+encodeURIComponent(id),{signal,credentials:'same-origin',cache:'no-store'})
+      .then(r=>{if(!r.ok)throw Error('history');return r.json();}),
+    weeklyStyle
+   ]);
+   if(signal.aborted)throw signal.reason;
+   if(data?.nodeId!==id||!Array.isArray(data.hours)||!Number.isSafeInteger(data.asOf))throw Error('history');
+   renderWeek(history,data,selection,{el,svgEl,icon,formatBytes,rangeLabel,reload:load});
+  }catch{
+   if(signal.aborted&&signal.reason!=='timeout')return;
+   message.textContent='历史数据暂时无法加载。';
+   const retry=el('button','weekly-retry','重新加载');retry.onclick=load;message.append(retry);
+  }finally{clearTimeout(timeout);}
+ }
+ realtime.onclick=()=>{cancel();switchMode(false);};
+ week.onclick=()=>{if(history.hidden)load();};
+ switchMode(false);
+ return ()=>{cancel();group.remove();history.replaceChildren();};
+}
 let detailView=null;
 function createDetail(node){
  const root=$('#dialog-content'),heading=el('div','dialog-header'),flagWrap=el('span','flag-wrap');
@@ -517,8 +569,12 @@ function createDetail(node){
   const row=el('dl'),value=el('dd');row.append(el('dt','',label),value);reportGrid.append(row);reportFields.push(value);
  }
  reporting.append(reportGrid);
- root.replaceChildren(heading,hardware,reporting,chart,perCore.section,stealChart,notice,resources,disks,network.section);
- const updateAdmin=admin?.decorateDetail(root,node);
+ const live=el('div','detail-live'),history=el('section','weekly');
+ history.hidden=true;history.setAttribute('aria-label','历史监控');
+ live.append(hardware,reporting,chart,perCore.section,stealChart,notice,resources,disks,network.section);
+ root.replaceChildren(heading,live,history);
+ const destroyModes=node.demo?null:detailModes(node.id,live,history);
+ const updateAdmin=admin?.decorateDetail(live,node);
  let previous;
  function update(n){
   if(!previous||previous.code!==n.code)flagWrap.replaceChildren(flag(n.code));
@@ -567,7 +623,7 @@ function createDetail(node){
   rates.update(n);
   network.update(n);updateAdmin?.();previous=n;
  }
- return {id:node.id,update,destroy:()=>{graph.motion?.cancel();stealGraph.motion?.cancel();}};
+ return {id:node.id,update,destroy:()=>{destroyModes?.();graph.motion?.cancel();stealGraph.motion?.cancel();}};
 }
 function showDetail(node){
  if(detailView?.id!==node.id){detailView?.destroy();detailView=createDetail(node);}
@@ -588,11 +644,6 @@ function applySite(site){
  const brand=$('.brand');brand.setAttribute('aria-label',name+' 首页');brand.title=name;
  document.title='服务器状态 · '+name;
  document.querySelector('meta[name="description"]').content=name+' 服务器状态看板。查看节点所在地区、CPU、内存、Swap、磁盘与网络流量。';
-}
-function updateFilterOptions(select,values,label,prefix){
- const options=select.options;
- if(options.length===values.length+1&&values.every((value,i)=>options[i+1].value===prefix+value))return;
- select.replaceChildren(new Option(label,'all'),...values.map(value=>new Option(value||'未分组',prefix+value)));
 }
 function applyData(list,site,preview,themeRevision){
  syncChartClock(list,document.timeline.currentTime);
@@ -617,11 +668,9 @@ function applyData(list,site,preview,themeRevision){
   const online=nodes.filter(n=>n.online).length,offline=nodes.length-online;
   setText($('#node-total'),String(nodes.length));setText($('#online-total'),String(online));setText($('#offline-total'),String(offline));
   const countries=[...new Set(nodes.map(n=>n.country))],groups=[...new Set(nodes.map(n=>n.group||''))].sort();
-  updateFilterOptions($('#country-filter'),countries,'全部地区','');
-  updateFilterOptions($('#group-filter'),groups,'全部分组','g:');
   if(!countries.includes(state.country))state.country='all';
   if(!groups.some(g=>'g:'+g===state.group))state.group='all';
-  $('#country-filter').value=state.country;$('#group-filter').value=state.group;
+  countryFilter.update(countries,'',state.country);groupFilter.update(groups,'g:',state.group);
  }
  const mixed=preview&&list.some(n=>!n.demo);
  const label=mixed?'实时与演示节点':preview?'界面预览':'实时监控';
@@ -661,10 +710,11 @@ function loadAdmin(){
  }
  return adminLoad;
 }
-function loadAdminStyle(){
- const link=document.createElement('link');link.rel='stylesheet';link.href='./admin-style.css';
+function loadAdminStyle(){return loadStyle('./admin-style.css');}
+function loadStyle(href){
+ const link=document.createElement('link');link.rel='stylesheet';link.href=href;
  return new Promise((resolve,reject)=>{
-  link.onload=resolve;link.onerror=()=>{link.remove();reject(Error('管理样式加载失败'));};
+  link.onload=resolve;link.onerror=()=>{link.remove();reject(Error('样式加载失败'));};
   document.head.append(link);
  });
 }
