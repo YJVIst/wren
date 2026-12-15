@@ -73,6 +73,18 @@ class SafetyTests(unittest.TestCase):
     def test_redirect_cannot_escape_domain(self):
         for url in ['https://evil.example/a','http://127.0.0.1/a','file:///etc/passwd','https://probe.example.com:8080/a']:
             with self.subTest(url=url),self.assertRaises(ValueError):n.SameHostRedirect('probe.example.com').redirect_request(None,None,301,'',{},url)
+    def test_http2_is_scoped_to_supported_dashboard_vhosts(self):
+        for version, expected in [('1.24.0',False),('1.25.0',False),('1.25.1',True),('1.26.3',True)]:
+            banner = 'nginx version: nginx/' + version
+            self.assertFalse(n.supports_server_http2(banner))
+            self.assertEqual(n.supports_server_http2(banner + ' --with-http_v2_module'),expected)
+        https=n.render('probe.example.com',19281,True,True,http2=True)
+        self.assertEqual(https.count('http2 on;'),1)
+        self.assertNotIn('ssl http2',https)
+        self.assertIn('proxy_http_version 1.1;',https)
+        self.assertNotIn('http2',n.render('probe.example.com',19281,False,True,http2=True))
+        self.assertNotIn('http2',n.render('probe.example.com',19281,True,True))
+
     def test_proxy_security_and_streaming(self):
         text=n.render('probe.example.com',19281,True,True)
         for item in ['listen [::]:443 ssl','proxy_read_timeout 3600s','proxy_request_buffering off','proxy_set_header X-Probe-Gateway ""','proxy_set_header X-Real-IP $remote_addr','location = /_internal/health { return 404; }','ssl_ciphers ECDHE-PSK-CHACHA20-POLY1305;', 'if ($ssl_protocol != TLSv1.3)']:self.assertIn(item,text)
@@ -86,6 +98,12 @@ class SafetyTests(unittest.TestCase):
         }
         for name,config in configurations.items():
             with self.subTest(name=name):
+                theme=config.split('location = /api/public/theme {',1)[1].split('}',1)[0]
+                self.assertIn('gzip_types application/json;',theme)
+                self.assertIn('gzip_vary on;',theme)
+                self.assertIn('proxy_set_header X-Probe-Gateway "";',theme)
+                self.assertIn('proxy_pass ',theme)
+                self.assertEqual(config.count('gzip_types application/json;'),1)
                 block=config.split('location ^~ /assets/ {',1)[1].split('}',1)[0]
                 self.assertIn('proxy_max_temp_file_size 0;',block)
                 self.assertIn('proxy_pass ',block)

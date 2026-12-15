@@ -42,6 +42,18 @@ location = /api/enroll/claim {
     proxy_send_timeout 30s;
     proxy_buffering off;
 }
+location = /api/public/theme {
+    proxy_max_temp_file_size 0;
+    gzip on;
+    gzip_vary on;
+    gzip_min_length 1024;
+    gzip_comp_level 5;
+    gzip_types application/json;
+    proxy_pass http://127.0.0.1:19282;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Probe-Gateway "";
+}
 location ^~ /assets/ {
     proxy_max_temp_file_size 0;
     gzip on;

@@ -1,0 +1,29 @@
+/* A clear, continuous surface. The exposure is reduced behind text instead of
+   painting a solid panel over the scenery. */
+html[data-appearance=liquid]{
+ --bg:#254458;--text:#fff;--muted:#f0f7ff;--quiet:#e2f1fa;
+ --accent:#a2ffe7;--chart:#83f7e2;--ice:#a6dcff;--warning:#ffcf91;--offline:#f5bcc8;
+ --line:#e5f6ff38;--edge:#efffff75;--focus:#bbfff1;--track:#d4edff3b;
+ --accent-wash:#62f4d024;--warning-wash:#ffc36a26;
+ --glass:linear-gradient(122deg,#ffffff21 0%,#daeaff06 45%,#e7fbff12);
+ --glass-strong:#1d394f9c;--dialog:#102a40ab;--input-bg:#0a274741;--inset:#dff7ff12;
+ --terminal-surface:#102438f5;--theme-button-color:#b1ffeb;--theme-button-text:#103844;
+ --shadow:0 8px 32px -12px #071b3366,inset 0 1px 1px #ffffff69,inset 0 -1px 1px #efffff30;
+ --lens:blur(var(--glass-blur,3px)) saturate(1.22) brightness(.54);
+ --shine:linear-gradient(122deg,#ffffff30 0%,#effdff08 26%,transparent 54%,#b5ecff12 100%);
+ --rim:inset 1px 1px 1px #fff9,inset -1px -1px 2px #cfffff66,inset 0 0 15px #f3ffff17;
+ color-scheme:dark;
+}
+html[data-appearance=liquid][data-theme=dark]{
+ --bg:#102339;--muted:#deefff;--quiet:#c5deef;--chart:#75e4ff;--accent:#8beeff;
+ --ice:#a4c7ff;--line:#d9f3ff29;--edge:#b4e4ff52;--inset:#a6d7fe0c;
+ --accent-wash:#69dfff23;--glass-strong:#071d34a6;--dialog:#071a30c9;--track:#bddcf72e;
+ --theme-button-color:#99e4ff;--theme-button-text:#0c263a;
+ --lens:blur(var(--glass-blur,3px)) saturate(1.2) brightness(.42);
+ --shine:linear-gradient(125deg,#bfe9ff1c,transparent 40%,#01193718);
+ --rim:inset 1px 1px 1px #fff6,inset -1px -1px 1px #bfefff40,inset 0 0 12px #e0f7ff0d;
+}
+html[data-appearance=liquid] .ambient{
+ background:radial-gradient(ellipse at 82% 6%,#ffcfaa 0,transparent 42%),radial-gradient(ellipse at 4% 76%,#229eac,transparent 50%),linear-gradient(165deg,#153358,#5595bb 54%,#242b56);
+}
+html[data-appearance=liquid] .ambient>*{display:none}

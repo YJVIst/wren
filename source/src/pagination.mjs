@@ -4,7 +4,7 @@ export function pageWindow(total,page,size){
 }
 export function createPager(el,onChange,size,label,unit='台'){
  let page=1,total=0;
- const root=el('nav','list-pagination');root.setAttribute('aria-label',label);
+ const root=el('nav','list-pagination');root.hidden=true;root.setAttribute('aria-label',label);
  const prev=el('button','secondary-button','上一页'),next=el('button','secondary-button','下一页'),select=el('select'),count=el('span');
  prev.type=next.type='button';select.setAttribute('aria-label',label+'页码');
  root.append(prev,select,count,next);

@@ -293,6 +293,13 @@ def nginx_args(title):
     return args
 
 
+def supports_server_http2(version):
+    # Only use the per-server switch. The old listen option changes shared sockets.
+    match = re.search(r'\bnginx/(\d+)\.(\d+)\.(\d+)\b', version)
+    return bool(match and '--with-http_v2_module' in version.split()
+                and tuple(map(int, match.groups())) >= (1, 25, 1))
+
+
 def discover_nginx(install=True):
     running = masters()
     if len(running) > 1:
@@ -333,7 +340,8 @@ def discover_nginx(install=True):
         args += ['-c', config]
     if '-p' not in args:
         args += ['-p', prefix]
-    return {'binary': binary, 'args': args, 'config': config, 'prefix': prefix}
+    return {'binary': binary, 'args': args, 'config': config, 'prefix': prefix,
+            'server_http2': supports_server_http2(version)}
 
 
 def nginx_check(nginx):
@@ -538,7 +546,7 @@ TLS13_SERVER_POLICY = """    # Keep the shared listener's protocol range for oth
 """
 
 
-def render(domain, port, tls, has_ipv6):
+def render(domain, port, tls, has_ipv6, *, http2=False):
     domain = domain_name(domain)
     if type(port) is not int or not 1024 <= port <= 65535:
         raise ValueError('面板端口无效')
@@ -565,6 +573,8 @@ def render(domain, port, tls, has_ipv6):
     if has_ipv6:
         text += '    listen [::]:443 ssl;\n'
     text += '    server_name ' + domain + ';\n'
+    if http2:
+        text += '    http2 on;\n'
     text += '    if ($host != ' + domain + ') { return 421; }\n'
     text += '    ssl_certificate ' + str(safe_nginx_path(cert)) + ';\n'
     text += '    ssl_certificate_key ' + str(safe_nginx_path(key)) + ';\n'
@@ -583,6 +593,18 @@ def render(domain, port, tls, has_ipv6):
     text += '    include ' + str(safe_nginx_path(CONF.parent / 'agent-mtls' / domain)) + '/server-*.conf;\n'
     text += ''.join('    set_real_ip_from ' + item + ';\n' for item in CF_RANGES)
     text += challenge + """    location = /_internal/health { return 404; }
+    location = /api/public/theme {
+        proxy_max_temp_file_size 0;
+        gzip on;
+        gzip_vary on;
+        gzip_min_length 1024;
+        gzip_comp_level 5;
+        gzip_types application/json;
+        proxy_pass http://127.0.0.1:""" + str(port) + """;
+        proxy_set_header Host """ + domain + """;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Probe-Gateway "";
+    }
     location ^~ /assets/ {
         proxy_max_temp_file_size 0;
         gzip on;
@@ -1030,7 +1052,7 @@ def setup(settings, configure, state, pair=None):
                 methods[name]=issue(name,binary,old_methods.get(name))
             if not certificate_valid(name):raise ValueError('HTTPS 证书校验失败：'+name)
         if pathlib.Path('/sys/fs/selinux/enforce').exists():run(['restorecon','-RF',CONF,WEBROOT])
-        content=render(domain,port,True,has_ipv6)
+        content=render(domain,port,True,has_ipv6,http2=nginx.get('server_http2',False))
         include='    include '+str(safe_nginx_path(CONF.parent/'agent-mtls'/domain))+'/server-*.conf;'
         # Standalone TLS on the Agent vhost replaces any old single-host Agent location.
         main_agent = '' if os.environ.get('YJ_KEEP_PREVIOUS_MTLS') == '1' else '    location = /api/agent { return 404; }'

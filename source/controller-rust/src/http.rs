@@ -27,12 +27,21 @@ async fn api(
         } else if !matches!(req.method().as_str(), "GET" | "HEAD") {
             ApiError::new(405, "请求方法不正确").into_response()
         } else {
-            crate::web::response(
-                req.uri().path(),
-                req.method() == "HEAD",
-                &app.lock().data.site.name,
-                req.uri().path() == "/" && !session_cookie(req.headers(), &app.0.origin).is_empty(),
-            )
+            let page = if req.uri().path() == "/" {
+                let session = !session_cookie(req.headers(), &app.0.origin).is_empty();
+                let gzip = crate::web::accepts_gzip(req.headers());
+                let i = app.lock();
+                crate::web::Page {
+                    name: i.data.site.name.clone(),
+                    liquid: i.data.theme.preset == "liquid",
+                    session,
+                    gzip,
+                }
+            } else {
+                crate::web::Page::default()
+            };
+            // Render and compress outside the controller state lock.
+            crate::web::response(req.uri().path(), req.method() == "HEAD", page)
         };
         return crate::web::secure(response);
     }
@@ -266,7 +275,9 @@ fn dispatch(app: &App, c: &Context, body: &[u8]) -> ApiResult<ApiReply> {
             Ok(ApiReply::session(i.info(&x), &x.id))
         }
         ("/api/admin/theme/export", "GET") => crate::theme::export(app, &mut i, c),
-        ("/api/public/theme", "GET") | ("/api/admin/theme", "GET") => crate::theme::read(&mut i),
+        ("/api/public/theme", "GET") | ("/api/admin/theme", "GET") => {
+            crate::theme::read(&mut i, &app.0.dir)
+        }
         ("/api/public/nodes", "GET") | ("/api/admin/nodes", "GET") => {
             crate::board_stream::json_reply(app, &mut i, c, p.starts_with("/api/admin/"))
         }

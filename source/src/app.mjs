@@ -389,7 +389,8 @@ function render(){
  const focused=document.activeElement,focusedId=focused?.dataset?.node,focusedClass=focused?.className;
  const list=filtered(),range=boardPager.range(list.length);
  syncCards(list.slice(range.start,range.end));
- $('#empty-state').hidden=list.length!==0;$('#server-grid').hidden=list.length===0;
+ const empty=!list.length&&!$('#server-grid').hasAttribute('aria-busy');
+ $('#empty-state').hidden=!empty;$('#server-grid').hidden=empty;
  const filtering=!!state.query||state.country!=='all'||state.group!=='all'||state.status!=='all';
  $('.list-caption').classList.toggle('sr-only',!filtering||!list.length);
  $('#reset-board').hidden=!filtering||!list.length;
@@ -645,9 +646,15 @@ function applySite(site){
  document.title='服务器状态 · '+name;
  document.querySelector('meta[name="description"]').content=name+' 服务器状态看板。查看节点所在地区、CPU、内存、Swap、磁盘与网络流量。';
 }
+function finishInitialBoard(){
+ const grid=$('#server-grid');
+ if(!grid.hasAttribute('aria-busy'))return;
+ grid.removeAttribute('aria-busy');
+ $('.footer').hidden=false;
+}
 function applyData(list,site,preview,themeRevision){
  syncChartClock(list,document.timeline.currentTime);
- $('#server-grid').removeAttribute('aria-busy');
+ finishInitialBoard();
  refreshAppearance(themeRevision);
  applySite(site);
  const oldById=list.some(n=>n.demo)?new Map(nodes.map(n=>[n.id,n])):null;
@@ -690,7 +697,7 @@ function applyData(list,site,preview,themeRevision){
   if(current)showDetail(current);else $('#node-dialog').close();
  }
 }
-const hooks={el,icon,flag,reconnectBoard:restartBoard,setData:applyData,setSite:applySite,onBoardOpen:render,onLogout:()=>{restartBoard();$('#node-dialog').close();$('#dialog-content').replaceChildren();nodes.splice(0);render();},onLoadError:(message,denied)=>{$('#server-grid').removeAttribute('aria-busy');if(!denied&&nodes.length){setText($('.demo-label'),'重新连接中');return;}$('#node-dialog').close();$('#dialog-content').replaceChildren();nodes.splice(0);syncCards([]);$('.list-caption').classList.add('sr-only');$('#reset-board').hidden=true;$('#server-grid').hidden=true;$('#empty-state').hidden=false;$('#empty-description').textContent=message;$('.demo-label').textContent='连接中断';}};
+const hooks={el,icon,flag,reconnectBoard:restartBoard,setData:applyData,setSite:applySite,onBoardOpen:render,onLogout:()=>{restartBoard();$('#node-dialog').close();$('#dialog-content').replaceChildren();nodes.splice(0);render();},onLoadError:(message,denied)=>{finishInitialBoard();if(!denied&&nodes.length){setText($('.demo-label'),'重新连接中');return;}$('#node-dialog').close();$('#dialog-content').replaceChildren();nodes.splice(0);syncCards([]);boardPager.root.hidden=true;$('.list-caption').classList.add('sr-only');$('#reset-board').hidden=true;$('#server-grid').hidden=true;$('#empty-state').hidden=false;$('#empty-description').textContent=message;$('.demo-label').textContent='连接中断';}};
 let session, sessionRead, adminLoad, publicRead, retryAt=0;
 function readSession(){
  if(!sessionRead){
@@ -768,6 +775,13 @@ function restartBoard(){
 }
 async function connectBoard(generation){
  const current=()=>generation===feedGeneration&&!document.hidden&&!pageInactive;
+ function retryWithHttp(message){
+  if(!current())return;
+  // A failed WebSocket handshake does not mean the initial snapshot failed.
+  // Keep loading until HTTP returns genuine data, denial or a read error.
+  if(!$('#server-grid').hasAttribute('aria-busy'))hooks.onLoadError(message);
+  void fallback();
+ }
  async function fallback(){
   if(!current())return;
   // Poll temporarily for older controllers and proxies that buffer streams.
@@ -794,9 +808,9 @@ async function connectBoard(generation){
     if(status===401&&privileged){admin.expireSession();return;}
     hooks.onLoadError(error,status===401||status===403);void fallback();
    },
-   onFailure:()=>{if(current()){hooks.onLoadError('实时推送已中断，正在重新连接');void fallback();}}
+   onFailure:()=>retryWithHttp('实时推送已中断，正在重新连接')
   });
- }catch(error){if(current()){hooks.onLoadError(error.message);void fallback();}}
+ }catch(error){retryWithHttp(error.message);}
 }
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden){chartOffset=null;latestBoardSample=null;chartTimelines=new Map();}

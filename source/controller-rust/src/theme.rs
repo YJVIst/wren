@@ -420,12 +420,16 @@ impl Theme {
         Ok(self)
     }
 }
-pub fn read(i: &mut Inner) -> ApiResult<ApiReply> {
+pub fn read(i: &mut Inner, dir: &std::path::Path) -> ApiResult<ApiReply> {
     if i.theme_cache
         .as_ref()
         .is_none_or(|(revision, _)| revision != &i.data.theme.revision)
     {
-        let value = json!({"theme":i.data.theme,"css":i.data.theme.stylesheet()?});
+        let mut value = json!({"theme":i.data.theme,"css":i.data.theme.stylesheet()?});
+        let available = crate::theme_video::profiles(dir, &i.data.theme.video);
+        if !available.is_empty() {
+            value["videoProfiles"] = json!(available);
+        }
         let raw = serde_json::to_vec(&value).map_err(|_| ApiError::internal())?;
         i.theme_cache = Some((i.data.theme.revision.clone(), Arc::from(raw)));
     }
@@ -498,6 +502,7 @@ pub async fn change(app: App, c: Context, body: Vec<u8>) -> ApiResult<ApiReply> 
         }
         i.theme_cache = None;
         app.record(&mut i, "theme_updated", &value.preset);
+        return read(&mut i, &app.0.dir);
     }
     Ok(ApiReply::ok(json!({"theme":value,"css":rules})))
 }

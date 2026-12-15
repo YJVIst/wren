@@ -31,9 +31,42 @@ fn path(dir: &Path, id: &str) -> PathBuf {
     debug_assert!(valid_id(id));
     dir.join(format!("theme-video-{id}.mp4"))
 }
+// Offline renditions are optional. The original ID and endpoint remain stable.
+const PROFILES: [&str; 2] = ["mobile", "desktop"];
+
+fn playback_path(dir: &Path, request: &str, current: &str) -> Option<PathBuf> {
+    let (id, profile) = request.split_once('/').unwrap_or((request, ""));
+    if !valid_id(id) || id != current {
+        return None;
+    }
+    if request == id {
+        return Some(path(dir, id));
+    }
+    PROFILES
+        .contains(&profile)
+        .then(|| dir.join(format!("theme-video-{id}.{profile}.mp4")))
+}
+
+pub fn profiles(dir: &Path, id: &str) -> Vec<&'static str> {
+    if !valid_id(id) {
+        return Vec::new();
+    }
+    PROFILES
+        .into_iter()
+        .filter(|profile| {
+            playback_path(dir, &format!("{id}/{profile}"), id)
+                .and_then(|file| file.symlink_metadata().ok())
+                .is_some_and(|m| m.is_file() && m.len() > 0 && m.len() <= LIMIT as u64)
+        })
+        .collect()
+}
+
 pub fn remove(dir: &Path, id: &str) {
     if valid_id(id) {
         let _ = fs::remove_file(path(dir, id));
+        for profile in PROFILES {
+            let _ = fs::remove_file(dir.join(format!("theme-video-{id}.{profile}.mp4")));
+        }
     }
 }
 pub fn recover(dir: &Path, current: &mut String) -> bool {
@@ -45,9 +78,14 @@ pub fn recover(dir: &Path, current: &mut String) -> bool {
                 .to_str()
                 .and_then(|n| n.strip_prefix("theme-video-"))
                 .and_then(|n| n.strip_suffix(".mp4"))
-                && id != current
             {
-                remove(dir, id);
+                let (id, known) = match id.split_once('.') {
+                    None => (id, true),
+                    Some((base, profile)) => (base, PROFILES.contains(&profile)),
+                };
+                if known && valid_id(id) && (id != current || !path(dir, id).is_file()) {
+                    remove(dir, id);
+                }
             }
         }
     }
@@ -287,14 +325,21 @@ pub async fn serve(app: &App, c: &Context, id: &str) -> ApiResult<Response> {
     if (app.0.php_gateway && !app.gateway(c)) || c.header("Sec-Fetch-Site") == "cross-site" {
         return Err(ApiError::new(403, "请求来源不正确"));
     }
-    {
+    let file_path = {
         let mut i = app.lock();
         i.request(&format!("theme-video:{}", c.ip), 240)?;
-        if !valid_id(id) || i.data.theme.video != id || i.data.theme.preset != "liquid" {
+        if i.data.theme.preset != "liquid" {
             return Err(missing());
         }
+        playback_path(&app.0.dir, id, &i.data.theme.video).ok_or_else(missing)?
+    };
+    let info = tokio::fs::symlink_metadata(&file_path)
+        .await
+        .map_err(|_| missing())?;
+    if !info.is_file() || info.len() == 0 || info.len() > LIMIT as u64 {
+        return Err(missing());
     }
-    let mut file = tokio::fs::File::open(path(&app.0.dir, id))
+    let mut file = tokio::fs::File::open(file_path)
         .await
         .map_err(|_| missing())?;
     let len = file.metadata().await.map_err(|_| missing())?.len();
@@ -332,6 +377,24 @@ pub async fn serve(app: &App, c: &Context, id: &str) -> ApiResult<Response> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_active_video_can_select_a_known_rendition() {
+        let dir = Path::new("/tmp");
+        let id = "a".repeat(32);
+        assert_eq!(playback_path(dir, &id, &id), Some(path(dir, &id)));
+        for profile in PROFILES {
+            assert_eq!(
+                playback_path(dir, &format!("{id}/{profile}"), &id),
+                Some(dir.join(format!("theme-video-{id}.{profile}.mp4")))
+            );
+        }
+        for suffix in ["/", "/mobile/", "/../desktop", "/%2e", "/x", ".desktop"] {
+            assert!(playback_path(dir, &format!("{id}{suffix}"), &id).is_none());
+        }
+        assert!(playback_path(dir, &format!("{id}/mobile"), &"b".repeat(32)).is_none());
+        assert!(playback_path(dir, "../mobile", "..").is_none());
+    }
 
     #[test]
     fn bounded_single_ranges() {

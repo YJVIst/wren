@@ -80,7 +80,7 @@ const boardSource=(await readFile(root+'/src/app.mjs','utf8'))
 const boardBundle=await build({stdin:{contents:boardSource,resolveDir:root+'/src',sourcefile:'app.mjs'},
  bundle:true,external:['/assets/*'],format:'esm',platform:'browser',target:'es2022',minify:true,write:false});
 const app=await asset('app',boardBundle.outputFiles[0].contents,'js');
-const boardCSS=await transform((await readFile(root+'/src/style.css','utf8'))+'\n'+(await readFile(root+'/src/appearance.css','utf8')),
+const boardCSS=await transform((await readFile(root+'/src/style.css','utf8'))+'\n'+(await readFile(root+'/src/appearance.css','utf8'))+'\n'+(await readFile(root+'/src/liquid-base.css','utf8')),
  {loader:'css',target:'es2022',minify:true});
 if(/<\/style/i.test(boardCSS.code))throw Error('Unexpected style closing tag in board stylesheet');
 const preloads=[app,appearance,countries].map(url=>`<link rel="modulepreload" href="${url}">`).join('\n ');
