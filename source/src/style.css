@@ -270,9 +270,9 @@
 .report-rate,.report-detail dd{font-variant-numeric:tabular-nums}
 .report-detail .detail-hardware{margin:0}
 
-/* Server details must scroll even before the terminal stylesheet is loaded. */
-#node-dialog{scrollbar-width:none}
-#node-dialog::-webkit-scrollbar{display:none;width:0;height:0}
+/* Keep native scrolling on the board and in server details. */
+html,#node-dialog{scrollbar-width:none}
+html::-webkit-scrollbar,#node-dialog::-webkit-scrollbar{display:none;width:0;height:0}
 /* Detail view switch stays available before the optional history module loads. */
 .detail-modes{display:flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:12px;background:var(--inset);margin:0 10px 0 auto}
 .detail-modes button{display:flex;align-items:center;justify-content:center;gap:5px;min-height:30px;padding:0 12px;font-size:12px;border-radius:9px;color:var(--muted)}
