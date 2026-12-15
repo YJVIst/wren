@@ -34,7 +34,7 @@ test('seasonal metric colors join continuously and keep dark-mode contrast',()=>
  }
 });
 
-test('every site theme retains the same opaque terminal palette',()=>{
+test('non-liquid themes retain the same opaque terminal palette',()=>{
  const expected=terminalAppearance();
  assert.deepEqual(expected,{background:'#183447',foreground:'#dce6f0',cursor:'#b9dbef',selectionBackground:'#406584'});
  assert.equal(terminalAppearance({mobile:true}).background,expected.background);

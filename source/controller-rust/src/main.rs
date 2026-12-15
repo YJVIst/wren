@@ -30,6 +30,7 @@ mod ssh_address;
 mod telegram;
 mod terminal;
 mod theme;
+mod theme_video;
 mod tmux_stream;
 mod updates;
 mod web;

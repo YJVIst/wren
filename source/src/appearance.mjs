@@ -1,4 +1,5 @@
 const presetStyles={
+ liquid:'./theme-liquid.css',
  clear:'./theme-clear.css',
  sketch:'./theme-sketch.css',
  anime:'./theme-anime.css',
@@ -13,7 +14,7 @@ function selectPreset(preset){
  link.onerror=()=>{if(link===presetLink){link.remove();presetLink=null;}};
  style.before(link);presetLink?.remove();presetLink=link;
 }
-const presets=new Set(['default','clear','sketch','anime','seasons']);
+const presets=new Set(['default',...Object.keys(presetStyles)]);
 let epoch=0,saved=null,shown=null,inflight=null,previewing=false,urls={background:null,favicon:null},imageKeys={},brandOriginal=null;
 const root=document.documentElement;
 // Backdrop sampling is expensive while cards move. Keep the original glass at
@@ -22,7 +23,7 @@ let motionTimer=0;
 function endMotion(){clearTimeout(motionTimer);motionTimer=0;root.classList.remove('theme-in-motion');}
 function beginMotion(delay=180){
  if(document.querySelector('dialog[open]')){endMotion();return;}
- if(document.hidden||['sketch','seasons'].includes(root.dataset.appearance))return;
+ if(document.hidden||['sketch','seasons','liquid'].includes(root.dataset.appearance))return;
  if(!root.classList.contains('theme-in-motion'))root.classList.add('theme-in-motion');
  clearTimeout(motionTimer);motionTimer=setTimeout(endMotion,delay);
 }
@@ -63,13 +64,31 @@ function colors(){
  root.style.setProperty('--accent-wash','rgb('+rgb.join(' ')+' / 12%)');
  root.style.setProperty('--theme-button-color',t.accent);root.style.setProperty('--theme-button-text',luminance(rgb)>.179?'#15202b':'#ffffff');
 }
-function apply(doc){
+let film='',filmEpoch=0,releaseFilm;
+function setFilm(src){
+ if(film===src)return;
+ const version=++filmEpoch;
+ releaseFilm?.();releaseFilm=null;film=src;
+ if(src)import('./liquid.mjs').then(({mountBackground})=>{
+  if(version===filmEpoch)releaseFilm=mountBackground(layer,src);
+ }).catch(()=>{if(version===filmEpoch)film='';});
+}
+function apply(doc,previewFilm=''){
  if(!doc?.theme)return;endMotion();shown=doc;const t=doc.theme;
  root.dataset.themePackage=t.package?.id||'';root.dataset.appearance=presets.has(t.preset)?t.preset:'default';
  selectPreset(root.dataset.appearance);
  sceneryFor(t.preset);
+ const movie=/^[a-f0-9]{32}$/.test(t.video||'')?'/api/public/theme/video/'+t.video:'';
+ setFilm(t.preset==='liquid'?(previewFilm||movie):'');
  const background=blobURL(['seasons'].includes(t.preset)?null:t.background,'background');root.classList.toggle('has-theme-background',!!background);
  layer.style.setProperty('--theme-image',background?'url("'+background+'")':'none');layer.style.setProperty('--theme-dim',String(Math.min(85,Math.max(0,t.backgroundDim??20))/100));layer.style.setProperty('--theme-blur',Math.min(24,Math.max(0,t.backgroundBlur??0))+'px');
+ if(t.preset==='liquid'){
+  layer.style.setProperty('--frame-x',Math.min(100,Math.max(0,t.backgroundX??50))+'%');
+  layer.style.setProperty('--film-scale',String(1+Math.min(24,Math.max(0,t.backgroundBlur??0))/250));
+  root.style.setProperty('--glass-blur',Math.min(24,Math.max(0,t.glassBlur??3))+'px');
+ }else{
+  layer.style.removeProperty('--frame-x');layer.style.removeProperty('--film-scale');root.style.removeProperty('--glass-blur');
+ }
  const favicon=blobURL(t.favicon,'favicon'),link=document.querySelector('link[rel=icon]');link.href=favicon||'/favicon.svg';link.type=favicon?t.favicon.mime:'image/svg+xml';
  const mark=document.querySelector('.brand-mark');if(!brandOriginal)brandOriginal=mark.firstElementChild.cloneNode(true);
  if(favicon&&t.brandIcon){const img=document.createElement('img');img.className='custom-brand-icon';img.alt='';img.src=favicon;mark.replaceChildren(img);mark.classList.add('has-custom-icon');}else{mark.replaceChildren(brandOriginal.cloneNode(true));mark.classList.remove('has-custom-icon');}
@@ -84,8 +103,8 @@ export async function refreshAppearance(revision){
  const generation=epoch;inflight=(async()=>{try{const r=await fetch('/api/public/theme',{credentials:'same-origin'});if(r.ok){const doc=await r.json();if(generation===epoch)acceptAppearance(doc);}}catch{}finally{inflight=null;}})();return inflight;
 }
 export function endAppearancePreview(){previewing=false;document.querySelector('#theme-preview-banner')?.remove();if(saved)apply(saved);}
-export function previewAppearance(doc,save){
- endAppearancePreview();previewing=true;apply(doc);
+export function previewAppearance(doc,save,previewFilm=''){
+ document.querySelector('#theme-preview-banner')?.remove();previewing=true;apply(doc,previewFilm);
  const banner=document.createElement('div');banner.id='theme-preview-banner';banner.setAttribute('role','status');const text=document.createElement('span');text.textContent='主题预览';
  const cancel=document.createElement('button');cancel.type='button';cancel.textContent='退出预览';cancel.onclick=endAppearancePreview;
  const commit=document.createElement('button');commit.type='button';commit.textContent='保存主题';commit.onclick=save;banner.append(text,cancel,commit);document.body.append(banner);

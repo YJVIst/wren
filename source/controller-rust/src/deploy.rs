@@ -8,8 +8,8 @@ use sha2::{Digest, Sha256};
 use std::time::Duration;
 use tokio::time::timeout;
 use zeroize::{Zeroize, Zeroizing};
-const RELEASE_VERSION: &str = "0.11.32";
-pub const AGENT_VERSION: &str = "0.2.18";
+const RELEASE_VERSION: &str = "0.11.33";
+pub const AGENT_VERSION: &str = "0.2.19";
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct Input {
@@ -535,7 +535,7 @@ mod tests {
     #[test]
     fn release_redirect_boundaries() {
         for url in [
-            "https://github.com/YJVIst/wren/releases/download/v0.11.32/stable.json",
+            "https://github.com/YJVIst/wren/releases/download/v0.11.33/stable.json",
             "https://release-assets.githubusercontent.com/github-production-release-asset/1/abc?sig=example",
             "https://objects.githubusercontent.com/github-production-release-asset-2e65be/1/abc",
         ] {
@@ -545,15 +545,15 @@ mod tests {
             );
         }
         for url in [
-            "http://github.com/YJVIst/wren/releases/download/v0.11.32/stable.json",
-            "https://github.com:444/YJVIst/wren/releases/download/v0.11.32/stable.json",
-            "https://user:password@github.com/YJVIst/wren/releases/download/v0.11.32/stable.json",
-            "https://github.com/coexacx/other/releases/download/v0.11.32/stable.json",
-            "https://github.com/coexacx/yuji-probe/releases/download/v0.11.32/stable.json",
+            "http://github.com/YJVIst/wren/releases/download/v0.11.33/stable.json",
+            "https://github.com:444/YJVIst/wren/releases/download/v0.11.33/stable.json",
+            "https://user:password@github.com/YJVIst/wren/releases/download/v0.11.33/stable.json",
+            "https://github.com/coexacx/other/releases/download/v0.11.33/stable.json",
+            "https://github.com/coexacx/yuji-probe/releases/download/v0.11.33/stable.json",
             "https://github.com/YJVIst/wren/releases/download/rust-v0.11.0/stable.json",
-            "https://github.com/YJVIst/wren/releases/download/v0.11.32/../../../login",
-            "https://github.com/YJVIst/wren/releases/download/v0.11.32/stable.json#fragment",
-            "https://github.com/YJVIst/wren/releases/download/v0.11.32/stable.json?redirect=1",
+            "https://github.com/YJVIst/wren/releases/download/v0.11.33/../../../login",
+            "https://github.com/YJVIst/wren/releases/download/v0.11.33/stable.json#fragment",
+            "https://github.com/YJVIst/wren/releases/download/v0.11.33/stable.json?redirect=1",
             "https://release-assets.githubusercontent.com.evil.example/github-production-release-asset/1",
             "https://release-assets.githubusercontent.com/elsewhere/1",
             "https://127.0.0.1/github-production-release-asset/1",
@@ -592,6 +592,22 @@ mod tests {
         assert!(paths.iter().any(|p| p == "recovery-public"));
         assert!(paths.iter().all(|p| p.components().count() == 1));
     }
+    #[test]
+    fn accepts_signed_release_and_rejects_modified_payload() {
+        let raw = include_bytes!("../../tests/fixtures/agent-0.2.18.json");
+        assert_eq!(manifest(raw).unwrap().version, "0.2.18");
+
+        let mut envelope: serde_json::Value = serde_json::from_slice(raw).unwrap();
+        let mut payload = STANDARD
+            .decode(envelope["payload"].as_str().unwrap())
+            .unwrap();
+        // Trailing whitespace preserves valid JSON but changes the signed bytes.
+        payload.push(b' ');
+        envelope["payload"] = STANDARD.encode(payload).into();
+        let modified = serde_json::to_vec(&envelope).unwrap();
+        assert_eq!(manifest(&modified).err(), Some("signature mismatch"));
+    }
+
     #[test]
     fn signed_agent_manifest_is_required_even_for_version_checks() {
         let raw = include_bytes!("../assets/agent-stable-test.json");

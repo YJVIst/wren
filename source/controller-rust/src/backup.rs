@@ -204,13 +204,16 @@ fn unpack(value: Value, passphrase: &str) -> ApiResult<Bundle> {
 fn snapshot(app: &App, i: &Inner) -> Bundle {
     let mut operations = i.ops.clone();
     operations::prune_removed_nodes(&mut operations, &i.data.nodes);
+    // The theme poster travels with the portable backup. Local videos stay on this host.
+    let mut data = i.data.clone();
+    data.theme.video.clear();
     Bundle {
         schema: 1,
         origin: app.0.origin.clone(),
         created: now(),
         master: STANDARD.encode(app.0.master.as_slice()),
         auth: i.auth.clone(),
-        data: i.data.clone(),
+        data,
         telegram: i.telegram.clone(),
         operations,
         notebook: Some(i.notebook.clone()),
@@ -377,6 +380,7 @@ fn secret_rewrap(app: &App, key: &[u8], id: &str, s: &mut NodeSecret) -> ApiResu
     rewrap(app, key, &format!("{id}:recovery"), &mut s.recovery_key)
 }
 fn restore(app: &App, i: &mut Inner, mut b: Bundle) -> ApiResult<bool> {
+    b.data.theme.video.clear();
     b.data.theme.migrate_removed();
     b.data.theme.validate()?;
     let master = Zeroizing::new(
@@ -516,6 +520,7 @@ fn restore(app: &App, i: &mut Inner, mut b: Bundle) -> ApiResult<bool> {
     }
     i.auth = b.auth;
     i.weekly.retain_nodes(&b.data.nodes);
+    crate::theme_video::remove(&app.0.dir, &i.data.theme.video);
     i.data = b.data;
     i.telegram = b.telegram;
     i.ops = b.operations;

@@ -1,5 +1,11 @@
 # Rust 版本安全边界与依赖告警
 
+## 0.11.33 主控和 0.2.19 Agent
+
+主控与 Agent 均使用 ed25519-dalek 3.0.0，锁定 curve25519-dalek 5.1.0，移除 4.1.3 和 5.0.0，修复 [RUSTSEC-2026-0620](https://rustsec.org/advisories/RUSTSEC-2026-0620.html) 涉及的 AVX-512 标量乘法问题。升级保留原有的发行公钥、签名格式和严格验签。使用已签名的 Agent 0.2.18 清单验证兼容性，另测载荷、签名及程序不一致时的拒绝行为。
+
+主控、Agent 和内置 russh 的锁文件均已更新至 serde、serde_core、serde_derive 1.0.230 和 pin-project-lite 0.2.19。内置 russh 独立构建使用的 ecdsa、p521、serde_json 也对齐至主控的修复版。可分别在三个目录运行 `cargo tree --locked -i curve25519-dalek` 和 `cargo audit` 复查。已部署的主控和节点各自升级后使用新版依赖。
+
 ## 0.11.32、0.11.31、0.11.30 主控和 0.2.18 Agent
 
 两个锁文件的第三方依赖版本均与上次发行一致。审计仍报告 [RUSTSEC-2026-0620](https://rustsec.org/advisories/RUSTSEC-2026-0620.html)，涉及主控和 Agent 的 `curve25519-dalek` 4.1.3，以及主控的 5.0.0。已核对本次 Rust 1.98.1 stable 发行构建记录，Linux amd64 使用 simd 后端，arm64 使用 serial 后端，均未选择公告涉及的 AVX-512 后端。自行更换编译选项时需重新核对。

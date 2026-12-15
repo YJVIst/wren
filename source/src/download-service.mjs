@@ -1,5 +1,6 @@
 // This worker only handles one-use attachment URLs under its own /assets/ scope.
 // It never reads OPFS or caches responses. Bytes come from the authorized page's dedicated worker.
+import {encodeDownloadName} from './terminal-input.mjs';
 const tickets=new Map();
 self.addEventListener('message',event=>{
  const v=event.data,port=event.ports[0];let source;
@@ -24,7 +25,7 @@ self.addEventListener('fetch',event=>{
    const bytes=await new Promise((resolve,reject)=>{pending={resolve,reject};timer=setTimeout(()=>{stop();},60000);t.port.postMessage({type:'pull'});});if(!bytes.length)throw Error('Incomplete download');controller.enqueue(bytes);
   }catch(e){controller.error(e);stop();}
  },cancel(){stop();}},{highWaterMark:1});
- const name=encodeURIComponent(t.name.replace(/[\x00-\x1f\x7f"\\]/g,'_').slice(0,240)).replace(/'/g,'%27');
+ const name=encodeDownloadName(t.name);
  event.respondWith(new Response(stream,{headers:{'Content-Type':'application/octet-stream','Content-Length':String(t.size),'Content-Disposition':"attachment; filename=\"download.bin\"; filename*=UTF-8''"+name,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox"}}));
 });
 

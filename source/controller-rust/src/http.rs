@@ -58,6 +58,13 @@ async fn api(
         remote,
         &app.0.origin,
     );
+    if let Some(id) = c.path.strip_prefix(crate::theme_video::PREFIX) {
+        return crate::web::secure(
+            crate::theme_video::serve(&app, &c, id)
+                .await
+                .unwrap_or_else(IntoResponse::into_response),
+        );
+    }
     if matches!(
         c.path.as_str(),
         "/api/public/board-ws" | "/api/admin/board-ws"
@@ -157,6 +164,7 @@ async fn api(
             "/api/admin/theme",
             "/api/admin/theme/preview",
             "/api/admin/theme/import",
+            crate::theme_video::UPLOAD,
         ]
         .contains(&c.path.as_str())
         {
@@ -201,6 +209,9 @@ async fn api(
         }
         if c.path.starts_with("/api/admin/mfa/") {
             return auth::mfa(app.clone(), c, bytes).await;
+        }
+        if c.path == crate::theme_video::UPLOAD {
+            return crate::theme_video::upload(app.clone(), c, bytes).await;
         }
         if c.path.starts_with("/api/admin/theme") && c.method != "GET" {
             return crate::theme::change(app.clone(), c, bytes).await;

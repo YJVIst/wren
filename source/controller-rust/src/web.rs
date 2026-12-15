@@ -6,7 +6,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 include!(concat!(env!("OUT_DIR"), "/web_assets.rs"));
-pub const CSP: &str = "default-src 'none'; script-src 'self'; worker-src 'self'; frame-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+pub const CSP: &str = "default-src 'none'; script-src 'self'; worker-src 'self'; frame-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 pub fn secure(mut response: Response) -> Response {
     let h = response.headers_mut();
     for (name, value) in [

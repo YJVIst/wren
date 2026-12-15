@@ -376,16 +376,6 @@
     ]
   },
   {
-    "name": "const-oid",
-    "version": "0.9.6",
-    "license": "Apache-2.0 OR MIT",
-    "repository": "https://github.com/RustCrypto/formats/tree/master/const-oid",
-    "licenseFiles": [
-      "rust-licenses/const-oid-0.9.6-LICENSE-APACHE",
-      "rust-licenses/const-oid-0.9.6-LICENSE-MIT"
-    ]
-  },
-  {
     "name": "core-foundation",
     "version": "0.10.1",
     "license": "MIT OR Apache-2.0",
@@ -517,20 +507,11 @@
   },
   {
     "name": "curve25519-dalek",
-    "version": "4.1.3",
+    "version": "5.1.0",
     "license": "BSD-3-Clause",
     "repository": "https://github.com/dalek-cryptography/curve25519-dalek/tree/main/curve25519-dalek",
     "licenseFiles": [
-      "rust-licenses/curve25519-dalek-4.1.3-LICENSE"
-    ]
-  },
-  {
-    "name": "curve25519-dalek",
-    "version": "5.0.0",
-    "license": "BSD-3-Clause",
-    "repository": "https://github.com/dalek-cryptography/curve25519-dalek/tree/main/curve25519-dalek",
-    "licenseFiles": [
-      "rust-licenses/curve25519-dalek-5.0.0-LICENSE"
+      "rust-licenses/curve25519-dalek-5.1.0-LICENSE"
     ]
   },
   {
@@ -567,16 +548,6 @@
     "license": "MIT OR Apache-2.0",
     "repository": "https://github.com/kobzol/rust-delegate",
     "licenseFiles": []
-  },
-  {
-    "name": "der",
-    "version": "0.7.10",
-    "license": "Apache-2.0 OR MIT",
-    "repository": "https://github.com/RustCrypto/formats/tree/master/der",
-    "licenseFiles": [
-      "rust-licenses/der-0.7.10-LICENSE-APACHE",
-      "rust-licenses/der-0.7.10-LICENSE-MIT"
-    ]
   },
   {
     "name": "der",
@@ -639,22 +610,12 @@
   },
   {
     "name": "ecdsa",
-    "version": "0.17.0",
+    "version": "0.17.1",
     "license": "Apache-2.0 OR MIT",
     "repository": "https://github.com/RustCrypto/signatures",
     "licenseFiles": [
-      "rust-licenses/ecdsa-0.17.0-LICENSE-APACHE",
-      "rust-licenses/ecdsa-0.17.0-LICENSE-MIT"
-    ]
-  },
-  {
-    "name": "ed25519",
-    "version": "2.2.3",
-    "license": "Apache-2.0 OR MIT",
-    "repository": "https://github.com/RustCrypto/signatures/tree/master/ed25519",
-    "licenseFiles": [
-      "rust-licenses/ed25519-2.2.3-LICENSE-APACHE",
-      "rust-licenses/ed25519-2.2.3-LICENSE-MIT"
+      "rust-licenses/ecdsa-0.17.1-LICENSE-APACHE",
+      "rust-licenses/ecdsa-0.17.1-LICENSE-MIT"
     ]
   },
   {
@@ -669,15 +630,6 @@
   },
   {
     "name": "ed25519-dalek",
-    "version": "2.2.0",
-    "license": "BSD-3-Clause",
-    "repository": "https://github.com/dalek-cryptography/curve25519-dalek/tree/main/ed25519-dalek",
-    "licenseFiles": [
-      "rust-licenses/ed25519-dalek-2.2.0-LICENSE"
-    ]
-  },
-  {
-    "name": "ed25519-dalek",
     "version": "3.0.0",
     "license": "BSD-3-Clause",
     "repository": "https://github.com/dalek-cryptography/curve25519-dalek/tree/main/ed25519-dalek",
@@ -687,12 +639,12 @@
   },
   {
     "name": "elliptic-curve",
-    "version": "0.14.1",
+    "version": "0.14.3",
     "license": "Apache-2.0 OR MIT",
     "repository": "https://github.com/RustCrypto/traits",
     "licenseFiles": [
-      "rust-licenses/elliptic-curve-0.14.1-LICENSE-APACHE",
-      "rust-licenses/elliptic-curve-0.14.1-LICENSE-MIT"
+      "rust-licenses/elliptic-curve-0.14.3-LICENSE-APACHE",
+      "rust-licenses/elliptic-curve-0.14.3-LICENSE-MIT"
     ]
   },
   {
@@ -732,17 +684,6 @@
     "licenseFiles": [
       "rust-licenses/ff-0.14.0-LICENSE-APACHE",
       "rust-licenses/ff-0.14.0-LICENSE-MIT"
-    ]
-  },
-  {
-    "name": "fiat-crypto",
-    "version": "0.2.9",
-    "license": "MIT OR Apache-2.0 OR BSD-1-Clause",
-    "repository": "https://github.com/mit-plv/fiat-crypto",
-    "licenseFiles": [
-      "rust-licenses/fiat-crypto-0.2.9-LICENSE-APACHE",
-      "rust-licenses/fiat-crypto-0.2.9-LICENSE-BSD-1",
-      "rust-licenses/fiat-crypto-0.2.9-LICENSE-MIT"
     ]
   },
   {
@@ -1109,11 +1050,29 @@
   },
   {
     "name": "icu_collections",
+    "version": "2.1.1",
+    "license": "Unicode-3.0",
+    "repository": "https://github.com/unicode-org/icu4x",
+    "licenseFiles": [
+      "rust-licenses/icu_collections-2.1.1-LICENSE"
+    ]
+  },
+  {
+    "name": "icu_collections",
     "version": "2.3.0",
     "license": "Unicode-3.0",
     "repository": "https://github.com/unicode-org/icu4x",
     "licenseFiles": [
       "rust-licenses/icu_collections-2.3.0-LICENSE"
+    ]
+  },
+  {
+    "name": "icu_locale_core",
+    "version": "2.1.1",
+    "license": "Unicode-3.0",
+    "repository": "https://github.com/unicode-org/icu4x",
+    "licenseFiles": [
+      "rust-licenses/icu_locale_core-2.1.1-LICENSE"
     ]
   },
   {
@@ -1127,11 +1086,29 @@
   },
   {
     "name": "icu_normalizer",
+    "version": "2.1.1",
+    "license": "Unicode-3.0",
+    "repository": "https://github.com/unicode-org/icu4x",
+    "licenseFiles": [
+      "rust-licenses/icu_normalizer-2.1.1-LICENSE"
+    ]
+  },
+  {
+    "name": "icu_normalizer",
     "version": "2.3.0",
     "license": "Unicode-3.0",
     "repository": "https://github.com/unicode-org/icu4x",
     "licenseFiles": [
       "rust-licenses/icu_normalizer-2.3.0-LICENSE"
+    ]
+  },
+  {
+    "name": "icu_normalizer_data",
+    "version": "2.1.1",
+    "license": "Unicode-3.0",
+    "repository": "https://github.com/unicode-org/icu4x",
+    "licenseFiles": [
+      "rust-licenses/icu_normalizer_data-2.1.1-LICENSE"
     ]
   },
   {
@@ -1145,6 +1122,15 @@
   },
   {
     "name": "icu_properties",
+    "version": "2.1.2",
+    "license": "Unicode-3.0",
+    "repository": "https://github.com/unicode-org/icu4x",
+    "licenseFiles": [
+      "rust-licenses/icu_properties-2.1.2-LICENSE"
+    ]
+  },
+  {
+    "name": "icu_properties",
     "version": "2.3.0",
     "license": "Unicode-3.0",
     "repository": "https://github.com/unicode-org/icu4x",
@@ -1154,11 +1140,29 @@
   },
   {
     "name": "icu_properties_data",
+    "version": "2.1.2",
+    "license": "Unicode-3.0",
+    "repository": "https://github.com/unicode-org/icu4x",
+    "licenseFiles": [
+      "rust-licenses/icu_properties_data-2.1.2-LICENSE"
+    ]
+  },
+  {
+    "name": "icu_properties_data",
     "version": "2.3.0",
     "license": "Unicode-3.0",
     "repository": "https://github.com/unicode-org/icu4x",
     "licenseFiles": [
       "rust-licenses/icu_properties_data-2.3.0-LICENSE"
+    ]
+  },
+  {
+    "name": "icu_provider",
+    "version": "2.1.1",
+    "license": "Unicode-3.0",
+    "repository": "https://github.com/unicode-org/icu4x",
+    "licenseFiles": [
+      "rust-licenses/icu_provider-2.1.1-LICENSE"
     ]
   },
   {
@@ -1178,6 +1182,16 @@
     "licenseFiles": [
       "rust-licenses/idna-1.1.0-LICENSE-APACHE",
       "rust-licenses/idna-1.1.0-LICENSE-MIT"
+    ]
+  },
+  {
+    "name": "idna_adapter",
+    "version": "1.2.1",
+    "license": "Apache-2.0 OR MIT",
+    "repository": "https://github.com/hsivonen/idna_adapter",
+    "licenseFiles": [
+      "rust-licenses/idna_adapter-1.2.1-LICENSE-APACHE",
+      "rust-licenses/idna_adapter-1.2.1-LICENSE-MIT"
     ]
   },
   {
@@ -1598,12 +1612,12 @@
   },
   {
     "name": "p521",
-    "version": "0.14.0",
+    "version": "0.14.1",
     "license": "Apache-2.0 OR MIT",
     "repository": "https://github.com/RustCrypto/elliptic-curves",
     "licenseFiles": [
-      "rust-licenses/p521-0.14.0-LICENSE-APACHE",
-      "rust-licenses/p521-0.14.0-LICENSE-MIT"
+      "rust-licenses/p521-0.14.1-LICENSE-APACHE",
+      "rust-licenses/p521-0.14.1-LICENSE-MIT"
     ]
   },
   {
@@ -1675,12 +1689,12 @@
   },
   {
     "name": "pin-project-lite",
-    "version": "0.2.17",
+    "version": "0.2.19",
     "license": "Apache-2.0 OR MIT",
     "repository": "https://github.com/taiki-e/pin-project-lite",
     "licenseFiles": [
-      "rust-licenses/pin-project-lite-0.2.17-LICENSE-APACHE",
-      "rust-licenses/pin-project-lite-0.2.17-LICENSE-MIT"
+      "rust-licenses/pin-project-lite-0.2.19-LICENSE-APACHE",
+      "rust-licenses/pin-project-lite-0.2.19-LICENSE-MIT"
     ]
   },
   {
@@ -1701,16 +1715,6 @@
     "licenseFiles": [
       "rust-licenses/pkcs5-0.8.1-LICENSE-APACHE",
       "rust-licenses/pkcs5-0.8.1-LICENSE-MIT"
-    ]
-  },
-  {
-    "name": "pkcs8",
-    "version": "0.10.2",
-    "license": "Apache-2.0 OR MIT",
-    "repository": "https://github.com/RustCrypto/formats/tree/master/pkcs8",
-    "licenseFiles": [
-      "rust-licenses/pkcs8-0.10.2-LICENSE-APACHE",
-      "rust-licenses/pkcs8-0.10.2-LICENSE-MIT"
     ]
   },
   {
@@ -1914,16 +1918,6 @@
     "licenseFiles": [
       "rust-licenses/rand_core-0.10.1-LICENSE-APACHE",
       "rust-licenses/rand_core-0.10.1-LICENSE-MIT"
-    ]
-  },
-  {
-    "name": "rand_core",
-    "version": "0.6.4",
-    "license": "MIT OR Apache-2.0",
-    "repository": "https://github.com/rust-random/rand",
-    "licenseFiles": [
-      "rust-licenses/rand_core-0.6.4-LICENSE-APACHE",
-      "rust-licenses/rand_core-0.6.4-LICENSE-MIT"
     ]
   },
   {
@@ -2201,12 +2195,12 @@
   },
   {
     "name": "serde",
-    "version": "1.0.229",
+    "version": "1.0.230",
     "license": "MIT OR Apache-2.0",
     "repository": "https://github.com/serde-rs/serde",
     "licenseFiles": [
-      "rust-licenses/serde-1.0.229-LICENSE-APACHE",
-      "rust-licenses/serde-1.0.229-LICENSE-MIT"
+      "rust-licenses/serde-1.0.230-LICENSE-APACHE",
+      "rust-licenses/serde-1.0.230-LICENSE-MIT"
     ]
   },
   {
@@ -2221,32 +2215,32 @@
   },
   {
     "name": "serde_core",
-    "version": "1.0.229",
+    "version": "1.0.230",
     "license": "MIT OR Apache-2.0",
     "repository": "https://github.com/serde-rs/serde",
     "licenseFiles": [
-      "rust-licenses/serde_core-1.0.229-LICENSE-APACHE",
-      "rust-licenses/serde_core-1.0.229-LICENSE-MIT"
+      "rust-licenses/serde_core-1.0.230-LICENSE-APACHE",
+      "rust-licenses/serde_core-1.0.230-LICENSE-MIT"
     ]
   },
   {
     "name": "serde_derive",
-    "version": "1.0.229",
+    "version": "1.0.230",
     "license": "MIT OR Apache-2.0",
     "repository": "https://github.com/serde-rs/serde",
     "licenseFiles": [
-      "rust-licenses/serde_derive-1.0.229-LICENSE-APACHE",
-      "rust-licenses/serde_derive-1.0.229-LICENSE-MIT"
+      "rust-licenses/serde_derive-1.0.230-LICENSE-APACHE",
+      "rust-licenses/serde_derive-1.0.230-LICENSE-MIT"
     ]
   },
   {
     "name": "serde_json",
-    "version": "1.0.151",
+    "version": "1.0.157",
     "license": "MIT OR Apache-2.0",
     "repository": "https://github.com/serde-rs/json",
     "licenseFiles": [
-      "rust-licenses/serde_json-1.0.151-LICENSE-APACHE",
-      "rust-licenses/serde_json-1.0.151-LICENSE-MIT"
+      "rust-licenses/serde_json-1.0.157-LICENSE-APACHE",
+      "rust-licenses/serde_json-1.0.157-LICENSE-MIT"
     ]
   },
   {
@@ -2287,16 +2281,6 @@
     "licenseFiles": [
       "rust-licenses/sha1-0.11.0-LICENSE-APACHE",
       "rust-licenses/sha1-0.11.0-LICENSE-MIT"
-    ]
-  },
-  {
-    "name": "sha2",
-    "version": "0.10.9",
-    "license": "MIT OR Apache-2.0",
-    "repository": "https://github.com/RustCrypto/hashes",
-    "licenseFiles": [
-      "rust-licenses/sha2-0.10.9-LICENSE-APACHE",
-      "rust-licenses/sha2-0.10.9-LICENSE-MIT"
     ]
   },
   {
@@ -2347,16 +2331,6 @@
     "licenseFiles": [
       "rust-licenses/signal-hook-registry-1.4.8-LICENSE-APACHE",
       "rust-licenses/signal-hook-registry-1.4.8-LICENSE-MIT"
-    ]
-  },
-  {
-    "name": "signature",
-    "version": "2.2.0",
-    "license": "Apache-2.0 OR MIT",
-    "repository": "https://github.com/RustCrypto/traits/tree/master/signature",
-    "licenseFiles": [
-      "rust-licenses/signature-2.2.0-LICENSE-APACHE",
-      "rust-licenses/signature-2.2.0-LICENSE-MIT"
     ]
   },
   {
@@ -2425,16 +2399,6 @@
     "licenseFiles": [
       "rust-licenses/socket2-0.6.5-LICENSE-APACHE",
       "rust-licenses/socket2-0.6.5-LICENSE-MIT"
-    ]
-  },
-  {
-    "name": "spki",
-    "version": "0.7.3",
-    "license": "Apache-2.0 OR MIT",
-    "repository": "https://github.com/RustCrypto/formats/tree/master/spki",
-    "licenseFiles": [
-      "rust-licenses/spki-0.7.3-LICENSE-APACHE",
-      "rust-licenses/spki-0.7.3-LICENSE-MIT"
     ]
   },
   {

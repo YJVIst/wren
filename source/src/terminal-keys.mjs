@@ -1,3 +1,9 @@
+// ASCII @ through _ covers the letters and all six punctuation shortcuts.
+export function controlKey(value){
+ if(value.length!==1||!/^[@-_a-z]$/.test(value))return value;
+ return String.fromCharCode(value.charCodeAt(0)&31);
+}
+
 export function createTerminalKeys({root,mobile=false,getTerm,getSearch,send,paste,fit}){
  const pane=root.querySelector('#terminal-panel'),screen=pane.querySelector('.terminal-screen');
  const bar=document.createElement('div');bar.className='terminal-keybar';bar.setAttribute('role','group');bar.setAttribute('aria-label','终端快捷键');
@@ -33,7 +39,7 @@ export function createTerminalKeys({root,mobile=false,getTerm,getSearch,send,pas
  const visibility=()=>{if(document.hidden){stopRepeat();reset();}};document.addEventListener('visibilitychange',visibility);
  return {
   search(){if(!enabled)return;searchVisible=true;search.hidden=false;toggle.setAttribute('aria-expanded','true');reset();input.focus();fit();},
-  transform(value){if(!ctrl&&!alt)return value;const prefix=alt?'\x1b':'';const control=ctrl;reset();if(control&&value.length===1&&/^[a-zA-Z@\[\\\]\^_]$/.test(value))return prefix+String.fromCharCode(value.toUpperCase().charCodeAt(0)&31);return prefix+value;},
+  transform(value){if(!ctrl&&!alt)return value;const prefix=alt?'\x1b':'';const control=ctrl;reset();return prefix+(control?controlKey(value):value);},
   ready(value){enabled=value;stopRepeat();reset();for(const b of bar.querySelectorAll('button'))b.disabled=!value;},
   reset(){stopRepeat();reset();},
   destroy(){stopRepeat();reset();document.removeEventListener('visibilitychange',visibility);bar.remove();search.remove();}

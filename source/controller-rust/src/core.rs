@@ -373,6 +373,7 @@ pub struct Shared {
     pub php_gateway: bool,
     pub master: Zeroizing<Vec<u8>>,
     pub inner: Mutex<Inner>,
+    pub video: std::sync::Mutex<Option<crate::theme_video::Upload>>,
     pub login_slots: Arc<Semaphore>,
     pub captcha_slots: Arc<Semaphore>,
     pub deploy_slots: Arc<Semaphore>,
@@ -435,7 +436,7 @@ impl App {
             read_json(&dir.join("nodes.json")).map_err(|_| "node state unavailable")?;
         let theme_migrated = data.theme.migrate_removed();
         data.theme.validate().map_err(|_| "theme state invalid")?;
-        if theme_migrated {
+        if crate::theme_video::recover(&dir, &mut data.theme.video) || theme_migrated {
             atomic_json(&dir.join("nodes.json"), &data).map_err(|_| "theme migration failed")?;
         }
         if data.nodes.len() > MAX_NODES || data.commands.len() > 50 {
@@ -555,6 +556,7 @@ impl App {
             php_gateway,
             master: Zeroizing::new(master),
             inner: Mutex::new(inner),
+            video: Default::default(),
             login_slots: Arc::new(Semaphore::new(2)),
             captcha_slots: Arc::new(Semaphore::new(2)),
             deploy_slots: Arc::new(Semaphore::new(2)),

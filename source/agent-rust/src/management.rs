@@ -728,6 +728,28 @@ fn wait_health(path: &Path, config: &Config, after: u64, version: Option<&str>) 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+    fn signed_release_checks_signature_before_binary() {
+        let raw = include_bytes!("../../tests/fixtures/agent-0.2.18.json");
+        let mut envelope: serde_json::Value = serde_json::from_slice(raw).unwrap();
+        let different_binary = [0u8; 1024];
+        // The genuine Wren signature passes, but the binary must also match.
+        assert_eq!(
+            verify_binary(&envelope, &different_binary),
+            Err("binary integrity failure")
+        );
+        let mut signature = STANDARD
+            .decode(envelope["signature"].as_str().unwrap())
+            .unwrap();
+        signature[0] ^= 1;
+        envelope["signature"] = STANDARD.encode(signature).into();
+        assert_eq!(
+            verify_binary(&envelope, &different_binary),
+            Err("signature mismatch")
+        );
+    }
+
     #[tokio::test]
     async fn first_ack_reconnect_and_upgrade_proof() {
         let dir = std::env::temp_dir().join(format!("yuji-health-{}", std::process::id()));

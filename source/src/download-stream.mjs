@@ -18,4 +18,3 @@ export async function exportDownload(engine,name,size){
  }catch(e){engine.cancelExport();throw e;}
  finally{clearTimeout(timer);navigator.serviceWorker.removeEventListener('message',listener);if(frame)setTimeout(()=>frame.remove(),1000);}
 }
-

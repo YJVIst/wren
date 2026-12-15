@@ -1,0 +1,133 @@
+/* Loaded with SSH only. Keep the original movie visible, without board text
+   behind the prompt or an extra video decoder. No change to PTY geometry. */
+html[data-appearance=liquid] {
+ body:has(>#terminal-dialog[open])>.site-shell{visibility:hidden}
+ .ssh-restore:not([hidden]){
+  color:white;background:var(--shine);border-color:#e4ffff85;box-shadow:var(--rim),0 6px 22px #01132355;
+  backdrop-filter:var(--lens);-webkit-backdrop-filter:var(--lens)
+ }
+ #terminal-dialog::backdrop{
+  background:#06152625;backdrop-filter:none;-webkit-backdrop-filter:none
+ }
+ #terminal-dialog[data-layout]{
+  --ink:#f6fbff;--dim:#d1e4f5;--mint:#91ffdb;--ice:#a5daff;--amber:#ffda9e;--coral:#ffb8b1;
+  --wash:#deefff12;--rule:#d1eeff30;--control:#def5ff17;--hover:#c1edff26;
+  --selected:linear-gradient(120deg,#67f3d634,#98dfff21);--panel:#071e32ce;
+  --text:var(--ink);--muted:var(--dim);--quiet:var(--dim);--accent:var(--mint);--focus:var(--mint);
+  --warning:var(--coral);--line:var(--rule);--edge:#d9f5ff52;--dialog:var(--panel);
+  --terminal-background:transparent!important;
+  --phone-ink:#092435;--phone-gold:var(--mint);
+  --frost:blur(var(--glass-blur,3px)) saturate(1.18) brightness(.48);
+  --bar:linear-gradient(115deg,#e9ffff1c,#caedff08 57%,#adf4ff14);
+  --glint:inset 0 1px #e8fcff3d,inset 1px 0 #e8fcff12;
+  color-scheme:dark;color:var(--ink);
+  background:linear-gradient(125deg,#e5fbff0c,#081a300d 47%,#8cd9fc0a)!important;
+  backdrop-filter:var(--frost)!important;-webkit-backdrop-filter:var(--frost)!important;
+  border-color:#d9f5ff94!important;
+  box-shadow:var(--rim),0 26px 80px #05122463!important;
+  scrollbar-color:#bfedff52 transparent;
+  & :is(.terminal-workspace,.terminal-main){background:transparent!important}
+  & :is(.terminal-quickbar,.file-tree-status,.file-transfer-queue,.terminal-search,#terminal-command-pane){
+   color:var(--dim);background:transparent
+  }
+  & :is(.ssh-session-bar,.terminal-toolbar,.terminal-tabs,.terminal-bottom-tabs,.ssh-mobile-header,.terminal-keybar,.terminal-footer){
+   color:var(--ink);background:var(--bar);border-color:var(--rule)
+  }
+  & :is(.terminal-toolbar,.terminal-bottom-tabs){background:#06243c27}
+  & :is(button,select,input,textarea){color:var(--ink);border-color:var(--rule);background:transparent}
+  & :is(select,input,textarea){background:#02172d3d}
+  & :is(input,textarea)::placeholder{color:var(--dim)}
+  & :is(button,input,select,textarea):focus-visible{outline-color:var(--accent)}
+  & :is(.terminal-toolbar,.terminal-actions,.terminal-search,.file-navigation,.file-table-actions) button,
+  & :is(.terminal-command-run,.terminal-keybar button,.ssh-session-tab,#terminal-route-refresh){
+   background:var(--control);border-color:var(--rule);border-radius:8px;box-shadow:var(--glint);color:var(--ink)
+  }
+  & :is(.ssh-session-tab button,.ssh-mobile-header button,.ssh-add-session,.file-tree-target){color:var(--ink)}
+  & .ssh-session-tab.active{background:var(--selected);border-color:#a6ffea66}
+  & .ssh-tab-dot.connected,& .ssh-mobile-connection small.connected::before{background:var(--mint);box-shadow:0 0 8px #77ffd885}
+  & :is(.ssh-add-session,.ssh-mobile-keyboard,.ssh-mobile-back,.terminal-command-run){color:var(--accent)}
+  & :is(.terminal-footer,#terminal-footer-state,.ssh-mobile-connection small){color:var(--dim)}
+  & .terminal-footer{background:#071e3426}
+  & :is(.ssh-server-picker,.ssh-mobile-menu,.node-dialog),&.mobile-sessions-open .ssh-session-bar{
+   background:var(--panel);color:var(--ink);border-color:var(--edge);border-radius:15px;
+   backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:var(--glint),0 15px 40px #01142652
+  }
+  & .ssh-server-picker span{color:var(--dim)}
+  & :is(.terminal-placeholder,.terminal-placeholder h3,.terminal-hint,.terminal-placeholder-icon){color:var(--ink)}
+  & .terminal-placeholder-icon{background:var(--wash);border-color:var(--rule)}
+  & .xterm-rows{text-shadow:0 1px 3px #0011229c}
+  & .xterm-cursor{text-shadow:none}
+
+  /* Resource rail and the file, command and route panes share the same lens. */
+  & .file-sidebar,& #terminal-bottom{
+   color:var(--ink);background:var(--bar),#04182f30;border-color:var(--rule);scrollbar-color:#bfedff52 transparent
+  }
+  & :is(.terminal-node-ip,.terminal-resource>div:first-child,.terminal-chart-heading strong,.terminal-command-name,.route-operator span){color:var(--ink)}
+  & :is(.terminal-system-line,.terminal-chart-heading,.terminal-chart-axis,.terminal-network-totals,.terminal-root-heading span,.file-volume-size,.file-root-size,.file-empty,.file-load-more,.file-link-mark,.route-operator small,.terminal-command-status,#terminal-route-status){color:var(--dim)}
+  & :is(.terminal-resource-track,.terminal-volume-track){background:#b9ddff38}
+  & .terminal-resource-track i{background:linear-gradient(90deg,#47d7dc,var(--mint))}
+  & .terminal-volume-track i{background:linear-gradient(90deg,#7bbaff,var(--ice))}
+  & .terminal-mini-chart path[stroke-dasharray]{stroke:var(--rule)}
+  & .terminal-mini-chart path[vector-effect]{stroke:var(--ice)}
+  & .terminal-mini-chart path[vector-effect]:has(+path){stroke:var(--amber)}
+  & .terminal-mini-chart path[vector-effect]+path{stroke:var(--mint)}
+  & :is(.terminal-processes,td,th,.terminal-command-item,.terminal-command-item:nth-child(odd)){border-color:var(--rule)}
+  & td,& .terminal-processes td{color:var(--ink)}
+  & th,& .terminal-processes th{background:#112f45bd;color:var(--dim)}
+  & .terminal-processes{border-radius:9px}
+  & .terminal-processes th button.active{background:var(--selected);color:var(--mint)}
+  & .terminal-processes td:first-child{background:#a9f3ff0d;color:var(--ice)}
+  & .terminal-processes td:nth-child(2){background:#ffcc790f;color:var(--amber)}
+  & .terminal-processes .terminal-process-note{background:transparent;color:var(--dim)}
+  & :is(.file-resizer,#terminal-bottom-resizer){background:#d2f8ff20;box-shadow:inset 0 1px #d9faff29}
+  & :is(.file-resizer,#terminal-bottom-resizer):is(:hover,:focus-visible){background:#94ffe88c}
+  & :is(.terminal-bottom-tabs,.terminal-tabs) button{color:var(--dim)}
+  & :is(.terminal-bottom-tabs,.terminal-tabs) button:is(.active,[aria-selected=true]){
+   background:var(--selected);box-shadow:inset 0 -2px var(--accent);color:var(--accent)
+  }
+  & #file-location-form{background:#02172d38;border-color:var(--rule);border-radius:7px}
+  & #file-location-form :is(#file-path,button){background:transparent;color:var(--ink)}
+  & :is(#terminal-route-summary,.file-table-actions button){color:var(--mint)}
+  & #terminal-route-summary.unreachable,& .is-error{color:var(--coral)!important}
+  & .file-editor{background:#03142438;color:var(--ink)}
+  & :is(.file-editor-toolbar,.file-editor-meta,.file-editor-bottom){
+   background:var(--wash);color:var(--dim);border-color:var(--rule)
+  }
+  & .file-editor :is(.cm-editor,.cm-gutters){background:transparent}
+  & .file-editor #file-save{background:var(--selected);border-color:#9bffdf66;color:var(--mint)}
+  & :is(.terminal-keybar,.terminal-search) button[aria-pressed=true]{background:var(--accent);color:#082838}
+  & :is(button:hover:not(:disabled),tbody tr:hover,.file-tree-row:hover){background-color:var(--hover)}
+  & :is(#terminal-close,.ssh-session-tab button:last-child):hover{background-color:#ff948837;color:#ffdbd8}
+
+  &[data-layout=mobile]{
+   border-radius:0!important;box-shadow:none!important;
+   /* Focus the xterm input without scrolling the outer screen on IME resize. */
+   & .terminal-screen{overflow:clip}
+   /* xterm fits its parent's height. Exclude safe areas and padding from that box. */
+   & #terminal-mount{
+    position:absolute;inset:6px max(5px,env(safe-area-inset-right)) 6px max(6px,env(safe-area-inset-left));
+    padding:0;min-height:0;width:auto;height:auto
+   }
+   & .terminal-keybar{background:var(--bar);border-top-color:var(--rule)}
+   & .terminal-keybar button{border-radius:9px}
+   & .terminal-keybar button:hover:not(:disabled):not([aria-pressed=true]){background:var(--hover)}
+   & .terminal-keybar button[aria-pressed=true]{background:var(--accent);color:#082838}
+   & #terminal-footer-state{background:#0820394f}
+   & #terminal-command-pane{background:#09192e29}
+   & .ssh-server-picker{background:var(--wash);box-shadow:none}
+  }
+ }
+ &[data-theme=dark] #terminal-dialog[data-layout]{
+  --frost:blur(var(--glass-blur,3px)) saturate(1.12) brightness(.42);
+  --accent:#9eeaff;--selected:linear-gradient(110deg,#71dbff33,#90bfff1f);
+  --bar:linear-gradient(115deg,#bbecff14,#6596d608)
+ }
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+ html[data-appearance=liquid] #terminal-dialog[data-layout]{background-color:#071a32b8!important}
+}
+@media(prefers-reduced-transparency:reduce),(forced-colors:active){
+ html[data-appearance=liquid] #terminal-dialog[data-layout]{
+  background:#102b40!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important
+ }
+}

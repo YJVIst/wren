@@ -1,4 +1,5 @@
 import {compactBytes,workspaceWidth,workspaceHeight} from './terminal-monitor.mjs';
+import {validFileName} from './terminal-input.mjs';
 import {createTransfers} from './transfers.mjs';
 const defaultDirectory='/';
 export const isInspection=action=>['processes','services','service_logs','system'].includes(action);
@@ -31,7 +32,7 @@ export function createFileBrowser({dialog,scope,send,onResize,onTerminal,onComma
  const nameDialog=el('dialog','node-dialog file-name-dialog'),nameBody=el('div','dialog-inner'),nameTitle=el('h2'),nameForm=el('form','settings-form'),nameLabel=el('label','form-field','名称'),nameInput=el('input'),nameError=el('p','form-error'),nameSubmit=el('button','primary-button','确定'),nameCancel=button('取消','取消',()=>finishName(null));nameInput.required=true;nameInput.maxLength=255;nameInput.autocomplete='off';nameSubmit.type='submit';nameLabel.append(nameInput);nameForm.append(nameLabel,nameError,nameSubmit,nameCancel);nameBody.append(nameTitle,nameForm);nameDialog.append(nameBody);scope.append(nameDialog);
  function finishName(value){if(nameDialog.open)nameDialog.close();const r=nameResolve;nameResolve=null;r?.(value);}
  function askName(title,value=''){if(nameResolve)return Promise.resolve(null);nameTitle.textContent=title;nameInput.value=value;nameError.textContent='';nameDialog.showModal();nameInput.focus();nameInput.select();return new Promise(resolve=>nameResolve=resolve);}
- nameForm.onsubmit=e=>{e.preventDefault();const v=nameInput.value;if(!v||v==='.'||v==='..'||/[/\x00-\x1f\x7f]/.test(v)||bytes(v)>255){nameError.textContent='名称不能含斜线或控制字符，最多 255 字节';return;}finishName(v);};nameDialog.oncancel=e=>{e.preventDefault();finishName(null);};
+ nameForm.onsubmit=e=>{e.preventDefault();const v=nameInput.value;if(!validFileName(v)){nameError.textContent='名称不能含斜线或控制字符，最多 255 字节';return;}finishName(v);};nameDialog.oncancel=e=>{e.preventDefault();finishName(null);};
  async function changeName(action,path){
   if(!filesAvailable||saving)return;
   const epoch=generation;

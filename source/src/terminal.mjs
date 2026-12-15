@@ -1,7 +1,8 @@
 import {createTerminalMonitor,createRouteView} from './terminal-monitor.mjs';
-import {terminalAppearance} from './terminal-appearance.mjs';
+import {terminalAppearance,terminalColors} from './terminal-appearance.mjs';
 import {TerminalRetry,canRetryRequest,canRetryClose} from './terminal-retry.mjs';
 import {createMobileTerminal,mobileTerminalDevice} from './terminal-mobile.mjs';
+import {pasteBytes} from './terminal-input.mjs';
 import {createTerminalKeys} from './terminal-keys.mjs';
 import {SearchAddon} from './addon-search.mjs';
 import {createFileChannel} from './terminal-file-channel.mjs';
@@ -16,6 +17,21 @@ function createSession(api,root,dialog,onClose,onMinimize,onState,getRecord){
  const mobile=dialog.dataset.layout==='mobile';
  let phone=null,fitFrame=0;
  let separateFiles=false,socket=null,term=null,fit=null,search=null,sendInput=()=>{},resize=null,touch=null,current=null,generation=0,connected=false,transferSession='',shellSession='',lookedForTransfers=false;
+ // Recolor even a minimized or detached tab without recreating its PTY.
+ const site=document.documentElement;
+ const colors=()=>terminalColors(mobile,site.dataset);
+ const palette=()=>site.dataset.appearance==='liquid'?'liquid-'+site.dataset.theme:'default';
+ let currentPalette=palette();
+ const appearance=new MutationObserver(()=>{
+  const key=palette();
+  if(key===currentPalette)return;
+  currentPalette=key;
+  if(!term)return;
+  const next=colors();
+  term.options.allowTransparency=next.allowTransparency;
+  term.options.theme=next.theme;
+ });
+ appearance.observe(site,{attributes:true,attributeFilter:['data-appearance','data-theme']});
  function fitVisible(){
   if(!fit||!dialog.open||!mount.getClientRects().length)return;
   const grid=!mobile&&mount.querySelector('.xterm-rows');
@@ -48,7 +64,7 @@ function createSession(api,root,dialog,onClose,onMinimize,onState,getRecord){
  function open(record){stop(true);current=record;if(phone)phone.setName(record.public.name);else{$('#terminal-title').textContent=record.public.name;$('#terminal-target').textContent=record.username+'@'+record.ip+':'+record.port;}state('未连接');hint(record.demo?'演示节点暂不支持 SSH。':record.public.online?'正在连接…':'节点暂未在线，请在上线后重新打开终端。');if(!dialog.open)dialog.showModal();if(!mobile)loadCommands();if(!record.demo)start();}
  async function start(automatic=false){if(!current||!workspaceActive())return;const retrying=automatic===true;if(!retrying)reconnect.reset();if(!mobile&&!lookedForTransfers){lookedForTransfers=true;claimFiles(findTransferContext(current.public.id,transferClaims));}if(transferSession&&!files?.hasTransfers()&&connected)claimFiles('');stop(true);const run=generation;hint('正在请求终端授权…');state('连接中');
   try{const result=await api('/api/admin/terminal-ticket','POST',{id:current.public.id});if(run!==generation||!workspaceActive())return;
-   term=new Terminal({fontFamily:'Consolas, "Cascadia Mono", "SFMono-Regular", Menlo, "DejaVu Sans Mono", "Liberation Mono", monospace',fontSize:mobile?14:13,lineHeight:mobile?1.15:1.25,minimumContrastRatio:4.5,scrollback:5000,cursorBlink:true,allowProposedApi:false,disableStdin:true,allowTransparency:!mobile,theme:terminalAppearance({mobile})});fit=new FitAddon();term.loadAddon(fit);search=new SearchAddon();term.loadAddon(search);
+   term=new Terminal({fontFamily:'Consolas, "Cascadia Mono", "SFMono-Regular", Menlo, "DejaVu Sans Mono", "Liberation Mono", monospace',fontSize:mobile?14:13,lineHeight:mobile?1.15:1.25,minimumContrastRatio:4.5,scrollback:5000,cursorBlink:true,allowProposedApi:false,disableStdin:true,...colors()});fit=new FitAddon();term.loadAddon(fit);search=new SearchAddon();term.loadAddon(search);
    // Block terminal-controlled links, clipboard access and window operations.
    term.parser.registerOscHandler(52,()=>true);term.parser.registerOscHandler(8,()=>true);term.parser.registerOscHandler(0,()=>true);term.parser.registerOscHandler(2,()=>true);
    placeholder.hidden=true;mount.hidden=false;term.open(mount);let searchShortcut=false;term.attachCustomKeyEventHandler(e=>{if(e.type==='keydown'&&(e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='f'){searchShortcut=true;e.preventDefault();return false;}if(e.type==='keyup'&&searchShortcut&&e.key.toLowerCase()==='f'){searchShortcut=false;keys.search();e.preventDefault();return false;}return true;});fitVisible();touch=terminalTouch(term);
@@ -107,7 +123,7 @@ function createSession(api,root,dialog,onClose,onMinimize,onState,getRecord){
  function closePaste(){const d=$('#terminal-paste-dialog');if(d.open)d.close();$('#terminal-paste-input').value='';$('#paste-error').textContent='';}
  function openPaste(){if(!connected||term?.options.disableStdin)return;$('#paste-error').textContent='';$('#terminal-paste-dialog').showModal();$('#terminal-paste-input').focus();}
  $('#paste-close').addEventListener('click',closePaste);$('#paste-cancel').addEventListener('click',closePaste);$('#terminal-paste-dialog').addEventListener('close',()=>{$('#terminal-paste-input').value='';});
- $('#terminal-paste-form').addEventListener('submit',event=>{event.preventDefault();const script=$('#terminal-paste-input').value.replace(/\r\n?/g,'\n').trimEnd();const bytes=new TextEncoder().encode(script+'\n');if(!script.trim()){return;}if(bytes.length>8192||/[\x00-\x08\x0b-\x1f\x7f]/.test(script)){$('#paste-error').textContent='命令最多 8192 字节，且不能含特殊控制字符。';return;}if(!connected||socket?.readyState!==WebSocket.OPEN){$('#paste-error').textContent='连接已断开，请重新连接。';return;}if(socket.bufferedAmount>128*1024){$('#paste-error').textContent='正在发送其他内容，请稍后重试。';return;}socket.send(bytes);closePaste();term.focus();});
+ $('#terminal-paste-form').addEventListener('submit',event=>{event.preventDefault();const script=$('#terminal-paste-input').value;if(!script.trim())return;const bytes=pasteBytes(script);if(!bytes){$('#paste-error').textContent='命令最多 8192 字节，且不能含特殊控制字符。';return;}if(!connected||socket?.readyState!==WebSocket.OPEN){$('#paste-error').textContent='连接已断开，请重新连接。';return;}if(socket.bufferedAmount>128*1024){$('#paste-error').textContent='正在发送其他内容，请稍后重试。';return;}socket.send(bytes);closePaste();term.focus();});
  $('#terminal-minimize').addEventListener('click',onMinimize);
  $('#terminal-close').addEventListener('click',onClose);$('#terminal-maximize').addEventListener('click',()=>{const active=dialog.classList.toggle('is-expanded');$('#terminal-maximize').setAttribute('aria-pressed',String(active));$('#terminal-maximize').textContent=active?'还原':'展开';queueFit();});
  const keys=createTerminalKeys({root,mobile,getTerm:()=>term,getSearch:()=>search,send:value=>sendInput(value),paste:openPaste,fit:queueFit});
@@ -117,7 +133,7 @@ function createSession(api,root,dialog,onClose,onMinimize,onState,getRecord){
  const route=mobile?null:createRouteView({root,api,getRecord,connected:()=>connected,getTransfer:()=>transferSession});
  if(mobile)phone=createMobileTerminal({root,dialog,getTerm:()=>term,close:onClose,minimize:onMinimize,loadCommands,fit:fitVisible,resetKeys:()=>keys.reset()});
  async function confirmClose(){reconnect.cancel();if(!files)return true;const discard=await files.confirmDiscard();if(!discard&&!connected){state('已断开');if(!reconnect.schedule())hint('自动重试已结束，请保留文件修改后关闭标签并重新连接。');}return discard;}
- return {open,confirm:confirmClose,fit:fitVisible,back:()=>phone?.back(),deactivate:()=>{keys.reset();phone?.reset();},refresh:()=>{monitor?.refresh();route?.refresh();},destroy:async(force=false)=>{await end(force);monitor?.destroy();route?.destroy();keys.destroy();files?.destroy();commandDisposed=true;commandLoad++;current=null;}};
+ return {open,confirm:confirmClose,fit:fitVisible,back:()=>phone?.back(),deactivate:()=>{keys.reset();phone?.reset();},refresh:()=>{monitor?.refresh();route?.refresh();},destroy:async(force=false)=>{await end(force);appearance.disconnect();monitor?.destroy();route?.destroy();keys.destroy();files?.destroy();commandDisposed=true;commandLoad++;current=null;}};
 }
 
 export function createTerminalUI(api,getRecords,toast){

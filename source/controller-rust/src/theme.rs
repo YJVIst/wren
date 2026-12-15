@@ -82,7 +82,10 @@ impl ThemePackage {
             return Err(bad("请选择格式版本为 1 的羽迹主题包"));
         }
         self.metadata.validate()?;
-        if !self.theme.revision.is_empty() || self.theme.package.is_some() {
+        if !self.theme.revision.is_empty()
+            || self.theme.package.is_some()
+            || !self.theme.video.is_empty()
+        {
             return Err(bad("主题包不能包含运行中的版本或嵌套主题信息"));
         }
         Ok(Theme {
@@ -150,6 +153,12 @@ pub struct Theme {
     pub preset: String,
     pub accent: String,
     pub background: Option<ThemeImage>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub video: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background_x: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub glass_blur: Option<u8>,
     pub favicon: Option<ThemeImage>,
     pub background_dim: u8,
     pub background_blur: u8,
@@ -165,6 +174,9 @@ impl Default for Theme {
             preset: "default".into(),
             accent: String::new(),
             background: None,
+            video: String::new(),
+            background_x: None,
+            glass_blur: None,
             favicon: None,
             background_dim: 20,
             background_blur: 0,
@@ -348,13 +360,26 @@ impl Theme {
         Ok(self.palette.stylesheet()? + &css(&self.custom_css)?)
     }
     pub fn fields(&self) -> ApiResult<()> {
-        if !["default", "clear", "sketch", "anime", "seasons"].contains(&self.preset.as_str()) {
+        if !["default", "clear", "sketch", "anime", "seasons", "liquid"]
+            .contains(&self.preset.as_str())
+        {
             return Err(bad("请选择可用主题"));
+        }
+        if !self.video.is_empty()
+            && (self.preset != "liquid"
+                || self.background.is_none()
+                || !crate::theme_video::valid_id(&self.video))
+        {
+            return Err(bad("背景视频标识或封面不正确"));
         }
         if !(self.accent.is_empty() || color(&self.accent, &[6])) {
             return Err(bad("主题色需为六位十六进制颜色"));
         }
-        if self.background_dim > 85 || self.background_blur > 24 {
+        if self.background_dim > 85
+            || self.background_blur > 24
+            || self.background_x.unwrap_or(50) > 100
+            || self.glass_blur.unwrap_or(3) > 24
+        {
             return Err(bad("背景参数超出范围"));
         }
         if !(self.revision.is_empty()
@@ -440,16 +465,37 @@ pub async fn change(app: App, c: Context, body: Vec<u8>) -> ApiResult<ApiReply> 
     .await
     .map_err(|_| ApiError::internal())??;
     let mut i = app.lock();
-    app.guard(&mut i, &c, true, true)?;
+    let session = app.guard(&mut i, &c, true, true)?;
     if value.revision != i.data.theme.revision {
         return Err(ApiError::new(409, "主题已更新，请重新打开主题设置"));
     }
     let rules = value.stylesheet()?;
     if !preview && !importing {
+        let previous = i.data.theme.video.clone();
+        let mut upload = app
+            .0
+            .video
+            .try_lock()
+            .map_err(|_| ApiError::new(409, "正在接收视频，请稍后重试"))?;
+        let replacing = !value.video.is_empty() && value.video != previous;
+        if replacing
+            && !upload
+                .as_ref()
+                .is_some_and(|v| v.ready(&value.video, &session.handle, &value.revision))
+        {
+            return Err(bad("背景视频尚未上传完成，请重新选择"));
+        }
         value.revision = token()[..32].into();
         let mut data = i.data.clone();
         data.theme = value.clone();
         app.save_data(&mut i, data)?;
+        if replacing && let Some(v) = upload.as_mut() {
+            v.publish();
+        }
+        *upload = None;
+        if previous != value.video {
+            crate::theme_video::remove(&app.0.dir, &previous);
+        }
         i.theme_cache = None;
         app.record(&mut i, "theme_updated", &value.preset);
     }
@@ -465,6 +511,7 @@ pub fn export(app: &App, i: &mut Inner, c: &Context) -> ApiResult<ApiReply> {
         ..Default::default()
     });
     theme.revision.clear();
+    theme.video.clear();
     let mut visual = serde_json::to_value(theme).map_err(|_| ApiError::internal())?;
     if let Some(fields) = visual.as_object_mut() {
         fields.remove("revision");
