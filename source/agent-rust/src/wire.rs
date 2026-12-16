@@ -81,8 +81,33 @@ impl SystemCounts {
     }
 }
 
+// Optional on the original metrics/ack exchange. With no rule there is no scan.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ProcessWatch {
+    pub cpu: u32,
+    pub memory: u8,
+}
+pub const MAX_PROCESSES: usize = 32;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ProcessUsage {
+    pub pid: u32,
+    pub start: u64,
+    pub name: String,
+    /// One fully used logical CPU is 100%.
+    pub cpu: Option<f64>,
+    pub memory: f64,
+}
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct ProcessReport {
+    pub limited: bool,
+    pub items: Vec<ProcessUsage>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Metrics {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub processes: Option<ProcessReport>,
     #[serde(default)]
     pub boot_id: String,
     pub network_available: bool,
@@ -142,6 +167,8 @@ pub struct Message {
     pub sequence: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metrics: Option<Metrics>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub process_watch: Option<ProcessWatch>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub data: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]

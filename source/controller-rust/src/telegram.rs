@@ -42,7 +42,7 @@ fn save(app: &App, i: &mut Inner, next: TelegramState) -> bool {
 }
 pub fn view(i: &Inner) -> Value {
     let s = &i.telegram;
-    json!({"group":s.group,"enabled":s.config.enabled,"hasToken":!s.config.token.is_empty(),"chatId":s.config.chat_id,"notifyOnline":s.config.online,"notifyOffline":s.config.offline,"notifyRenewal":s.config.renewal,"notifyLogin":s.config.login,"offlineDelaySeconds":20,"pending":s.queue.len(),"lastSuccess":s.last_success,"lastError":if i.telegram_error.is_empty(){&s.last_error}else{&i.telegram_error},"test":s.test,"dropped":s.dropped})
+    json!({"group":s.group,"enabled":s.config.enabled,"hasToken":!s.config.token.is_empty(),"chatId":s.config.chat_id,"notifyOnline":s.config.online,"notifyOffline":s.config.offline,"notifyRenewal":s.config.renewal,"notifyLogin":s.config.login,"notifyResources":s.config.resources,"offlineDelaySeconds":20,"pending":s.queue.len(),"lastSuccess":s.last_success,"lastError":if i.telegram_error.is_empty(){&s.last_error}else{&i.telegram_error},"test":s.test,"dropped":s.dropped})
 }
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
@@ -59,6 +59,8 @@ struct Input {
     renewal: Option<bool>,
     #[serde(rename = "notifyLogin")]
     login: Option<bool>,
+    #[serde(rename = "notifyResources")]
+    resources: Option<bool>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -97,10 +99,11 @@ pub fn api(app: &App, i: &mut Inner, c: &Context, body: &[u8]) -> ApiResult<ApiR
         }
         let renewal = v.renewal.unwrap_or(next.config.renewal);
         let login = v.login.unwrap_or(next.config.login);
+        let resources = v.resources.unwrap_or(next.config.resources);
         if v.enabled
             && (encrypted.is_empty()
                 || v.chat_id.is_empty()
-                || (!v.online && !v.offline && !renewal && !login))
+                || (!v.online && !v.offline && !renewal && !login && !resources))
         {
             return Err(ApiError::new(
                 400,
@@ -121,6 +124,7 @@ pub fn api(app: &App, i: &mut Inner, c: &Context, body: &[u8]) -> ApiResult<ApiR
             offline: v.offline,
             renewal,
             login,
+            resources,
         };
         next.nodes = i
             .data
@@ -208,7 +212,8 @@ fn member_current(i: &Inner, m: &RenewalMember) -> bool {
 }
 fn event_current(i: &Inner, e: &TelegramEvent) -> bool {
     if e.group
-        && (!i.telegram.group.enabled || !matches!(e.kind.as_str(), "online" | "offline" | "test"))
+        && (!i.telegram.group.enabled
+            || !matches!(e.kind.as_str(), "online" | "offline" | "test" | "resource"))
     {
         return false;
     }
@@ -223,6 +228,16 @@ fn event_current(i: &Inner, e: &TelegramEvent) -> bool {
             .any(|n| n.public.id == e.node_id && !n.removing),
         "renewal" => {
             !e.renewal_nodes.is_empty() && e.renewal_nodes.iter().all(|m| member_current(i, m))
+        }
+        "resource" => {
+            i.telegram.config.resources
+                && i.data.nodes.iter().any(|n| {
+                    n.public.id == e.node_id
+                        && !n.removing
+                        && n.public.online
+                        && !n.demo
+                        && n.monitor.categories().is_empty() == e.recovery
+                })
         }
         "security" => i.telegram.config.login,
         "test" => true,
@@ -274,6 +289,60 @@ pub fn invalidate(app: &App, i: &mut Inner) {
         save(app, i, next);
     }
 }
+// Coalesce all newly active metrics on one server in a single event per
+// destination. A failed atomic queue write must leave the transition pending.
+fn queue_resources(next: &mut TelegramState, node: &Node, site: &str, at: i64) -> bool {
+    if !node.public.online || node.removing || node.demo || !next.config.resources {
+        return false;
+    }
+    let Some(recovery) = node.monitor.transition() else {
+        return false;
+    };
+    let mut changed = false;
+    for group in [false, true] {
+        if !(if group {
+            next.group.enabled
+        } else {
+            next.config.enabled
+        }) {
+            continue;
+        }
+        let private = !group && !next.config.chat_id.starts_with('-');
+        let event = TelegramEvent {
+            id: token()[..24].into(),
+            site: site.into(),
+            node_id: node.public.id.clone(),
+            name: node.public.name.clone(),
+            group,
+            kind: "resource".into(),
+            at,
+            recovery,
+            next_attempt: at,
+            resource_summary: node.monitor.summary(private),
+            ..Default::default()
+        };
+        if let Some(queued) = next.queue.iter_mut().find(|e| {
+            e.kind == "resource"
+                && e.group == group
+                && e.node_id == node.public.id
+                && e.attempts == 0
+        }) {
+            *queued = event;
+        } else if next.queue.len() < LIMIT {
+            next.queue.push(event)
+        } else {
+            next.dropped += 1;
+            let err = if group {
+                &mut next.group.last_error
+            } else {
+                &mut next.last_error
+            };
+            *err = "通知队列已满，部分事件未发送".into();
+        }
+        changed = true;
+    }
+    changed
+}
 fn tick(app: &App, i: &mut Inner) {
     invalidate(app, i);
     i.expire_nodes();
@@ -284,12 +353,17 @@ fn tick(app: &App, i: &mut Inner) {
     let mut next = i.telegram.clone();
     let mut changed = false;
     let mut present = std::collections::HashSet::new();
+    let mut notified = std::collections::HashSet::new();
     for node in &i.data.nodes {
         if node.demo || node.removing {
             continue;
         }
         let id = &node.public.id;
         present.insert(id.clone());
+        if queue_resources(&mut next, node, &i.data.site.name, t) {
+            notified.insert(id.clone());
+            changed = true;
+        }
         let known = next.nodes.contains_key(id);
         let mut state = next.nodes.get(id).cloned().unwrap_or_default();
         let before = (state.online, state.offline_since, state.was_offline);
@@ -419,8 +493,12 @@ fn tick(app: &App, i: &mut Inner) {
         changed |= !keep;
         keep
     });
-    if changed {
-        save(app, i, next);
+    if changed && save(app, i, next) && !notified.is_empty() {
+        for n in &mut i.data.nodes {
+            if notified.contains(&n.public.id) {
+                n.monitor.acknowledge()
+            }
+        }
     }
 }
 fn html(value: &str, limit: usize) -> String {
@@ -450,9 +528,23 @@ pub fn text(e: &TelegramEvent) -> String {
     let footer = format!("\n\n<i>{when} · UTC+8</i>");
     let mut message = match e.kind.as_str() {
         "test" if e.group => format!(
-            "🔔 <b>群组通知测试</b>\n{site}\n\n机器人管理员权限已确认。本群仅接收服务器上线、离线和恢复通知。"
+            "🔔 <b>群组通知测试</b>\n{site}\n\n机器人管理员权限已确认。本群接收服务器状态通知和已开启的资源告警。"
         ),
         "test" => format!("🔔 <b>通知测试</b>\n{site}\n\n通知已连接，后续提醒将发送到此会话。"),
+        "resource" if e.recovery => format!(
+            "✅ <b>资源已恢复</b>\n{site}\n\n服务器  <b>{}</b>\n持续超限的指标已全部恢复。",
+            html(&e.name, 60)
+        ),
+        "resource" => format!(
+            "⚠️ <b>资源持续超限</b>\n{site}\n\n服务器  <b>{}</b>\n{}",
+            html(&e.name, 60),
+            e.resource_summary
+                .lines()
+                .take(7)
+                .map(|line| html(line, 140))
+                .collect::<Vec<_>>()
+                .join("\n")
+        ),
         "security" => format!("🔐 <b>管理员登录</b>\n{site}\n\n{}", html(&e.name, 180)),
         "renewal" => {
             let mut out = format!(
@@ -546,12 +638,14 @@ fn previews(i: &Inner) -> Value {
         ("online", "服务器上线"),
         ("renewal", "续费提醒"),
         ("security", "管理员登录"),
+        ("resource", "资源告警"),
         ("test", "测试通知"),
     ]
     .into_iter()
     .map(|(kind, label)| {
         let e = TelegramEvent {
             kind: kind.into(),
+            resource_summary: "CPU  96.2% · 阈值 90%".into(),
             site: i.data.site.name.clone(),
             name: if kind == "security" {
                 "登录来源  192.0.2.1".into()
@@ -655,6 +749,9 @@ fn due_index(queue: &[TelegramEvent], at: i64) -> Option<usize> {
     })
 }
 async fn dispatch(app: &App) {
+    dispatch_with(app, send).await;
+}
+async fn dispatch_with(app: &App, transmit: impl AsyncFn(&App, &str, &str, &str) -> Delivery) {
     let chosen = {
         let mut i = app.lock();
         let t = now();
@@ -693,7 +790,7 @@ async fn dispatch(app: &App) {
             }
         } else if let Ok(secret) = std::str::from_utf8(&raw) {
             let message = text(&event);
-            tokio::select! {_=cancel.cancelled()=>{let mut i=app.lock();if i.delivery.as_ref().is_some_and(|(e,_)|e.id==event.id){i.delivery=None;}return},r=async { if event.group && let Err(error)=group::verify(app,secret,&chat).await { return Delivery { error:error.message, retry: error.status>=500, wait:30 }; } send(app,secret,&chat,&message).await }=>r}
+            tokio::select! {_=cancel.cancelled()=>{let mut i=app.lock();if i.delivery.as_ref().is_some_and(|(e,_)|e.id==event.id){i.delivery=None;}return},r=async { if event.group && let Err(error)=group::verify(app,secret,&chat).await { return Delivery { error:error.message, retry: error.status>=500, wait:30 }; } transmit(app,secret,&chat,&message).await }=>r}
         } else {
             Delivery {
                 error: "通知密钥不可用，请重新保存 Bot Token".into(),
@@ -1009,5 +1106,155 @@ mod presentation_tests {
         .unwrap();
         assert!(cfg.enabled && cfg.offline);
         assert!(!cfg.online && !cfg.renewal && !cfg.login);
+    }
+}
+
+#[cfg(test)]
+mod resource_tests {
+    use super::*;
+    use crate::alerts::Rules;
+    #[tokio::test]
+    async fn monitor_routes_and_recovery() {
+        let mut node = Node::default();
+        node.public.name = "<edge>".into();
+        node.public.id = "test".into();
+        node.public.online = true;
+        let mut m:vistart_probe_agent::wire::Metrics=serde_json::from_value(json!({
+      "cpu":98,"cpu_model":"test","cores":2,"arch":"amd64","system":"Linux","network":[],"network_available":false,"latency_probe":false,
+      "memory_total":1000,"memory_used":900,"swap_total":0,"swap_used":0,
+      "volumes":[{"name":"/","total":100,"used":99}],"uptime":5,"country":"","public_ip":"","version":"test",
+      "processes":{"limited":false,"items":[{"name":"secret-worker","pid":33,"start":123,"cpu":150,"memory":45}]}
+    })).unwrap();
+        for t in (0..=120).step_by(3) {
+            node.monitor.update(Rules::default(), &m, t)
+        }
+        assert_eq!(node.monitor.categories().len(), 5);
+        let dir = std::env::temp_dir().join(format!("wren-resource-test-{}", token()));
+        std::fs::create_dir(&dir).unwrap();
+        atomic_json(&dir.join("auth.json"), &Auth::default()).unwrap();
+        atomic_json(
+            &dir.join("nodes.json"),
+            &Data {
+                schema: 2,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let app = App::new(dir.clone(), "https://example.invalid".into(), true).unwrap();
+        {
+            let mut i = app.lock();
+            i.telegram_ready = 0;
+            i.telegram.config.enabled = true;
+            i.telegram.config.online = false;
+            i.telegram.config.token = app.seal(LABEL, b"local-only").unwrap();
+            i.telegram.config.chat_id = "12345".into();
+            let mut live = node.clone();
+            live.last_seen = now();
+            i.data.nodes.push(live);
+            tick(&app, &mut i);
+            tick(&app, &mut i);
+            assert_eq!(i.telegram.queue.len(), 1);
+        }
+        dispatch_with(&app, async |_, secret, chat, message| {
+            assert_eq!(secret, "local-only");
+            assert_eq!(chat, "12345");
+            assert!(message.contains("secret-worker"));
+            Delivery {
+                error: "retry".into(),
+                retry: true,
+                wait: 1,
+            }
+        })
+        .await;
+        {
+            let mut i = app.lock();
+            assert_eq!(i.telegram.queue[0].attempts, 1);
+            i.telegram_next = 0;
+            i.telegram.queue[0].next_attempt = now();
+        }
+        dispatch_with(&app, async |_, _, _, message| {
+            assert!(message.contains("资源持续超限"));
+            Delivery::default()
+        })
+        .await;
+        assert!(app.lock().telegram.queue.is_empty());
+        assert!(app.lock().telegram.last_success > 0);
+        let admin = crate::nodes::admin_node(&node);
+        assert_eq!(admin["resourceDetails"].as_array().unwrap().len(), 5);
+        assert!(admin.to_string().contains("secret-worker"));
+        assert!(!admin["public"].to_string().contains("secret-worker"));
+        assert!(
+            !serde_json::to_string(&node)
+                .unwrap()
+                .contains("secret-worker")
+        );
+        let mut next = TelegramState::default();
+        assert!(!queue_resources(&mut next, &node, "site", 120));
+        next.config.enabled = true;
+        next.config.chat_id = "12345".into();
+        next.group.enabled = true;
+        assert!(queue_resources(&mut next, &node, "site", 120));
+        assert_eq!(next.queue.len(), 2);
+        for e in &next.queue {
+            let message = text(e);
+            assert_eq!(!e.group, message.contains("secret-worker"));
+            assert_eq!(!e.group, message.contains("PID 33"));
+            assert!(message.contains("&lt;edge&gt;") && message.contains("进程 CPU"));
+            assert!(!message.contains("Swap"));
+        }
+        node.monitor.acknowledge();
+        next.queue.clear();
+        node.monitor.update(Rules::default(), &m, 123);
+        assert!(!queue_resources(&mut next, &node, "site", 123));
+        m.cpu = 1.;
+        m.memory_used = 200;
+        m.volumes[0].used = 50;
+        m.processes.as_mut().unwrap().items.clear();
+        {
+            let mut i = app.lock();
+            for t in (123..=141).step_by(3) {
+                i.data.nodes[0].monitor.update(Rules::default(), &m, t);
+                tick(&app, &mut i);
+            }
+            assert_eq!(i.telegram.queue.len(), 1);
+            assert!(i.telegram.queue[0].recovery);
+            i.telegram_next = 0;
+        }
+        dispatch_with(&app, async |_, _, _, message| {
+            assert!(message.contains("资源已恢复"));
+            Delivery::default()
+        })
+        .await;
+        assert!(app.lock().telegram.queue.is_empty());
+        drop(app);
+        std::fs::remove_dir_all(&dir).unwrap();
+        for incomplete in [
+            None,
+            Some(vistart_probe_agent::wire::ProcessReport {
+                items: vec![],
+                limited: true,
+            }),
+        ] {
+            let mut monitor = node.monitor.clone();
+            let mut missing = m.clone();
+            missing.cpu = 98.;
+            missing.memory_used = 900;
+            missing.volumes[0].used = 99;
+            missing.processes = incomplete;
+            monitor.update(Rules::default(), &missing, 126);
+            assert_eq!(monitor.categories().len(), 3);
+            assert_eq!(monitor.transition(), None);
+        }
+        for t in (126..=141).step_by(3) {
+            node.monitor.update(Rules::default(), &m, t)
+        }
+        assert!(queue_resources(&mut next, &node, "site", 141));
+        assert!(
+            next.queue
+                .iter()
+                .all(|e| e.recovery && text(e).contains("资源已恢复"))
+        );
+        node.monitor.acknowledge();
+        assert!(!queue_resources(&mut next, &node, "site", 144));
     }
 }

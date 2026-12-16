@@ -1,3 +1,4 @@
+import {alertSettings,processPanel} from './resource-alerts.mjs';
 import {createNotebook} from './notebook.mjs';
 import {domainBindings} from './domain-bindings.mjs';
 import {createRowDrag,movedOrder,createServerManagement,currentAddress,reportedAddressRows,updateInventory} from './server-management.mjs';
@@ -15,7 +16,7 @@ export function initAdmin(hooks,session){
  let auth=session,csrf=session.csrf,records=[],site={name:'Vistart Probe',public:true},activeTab='overview',adminOpen=false,removeId=null,terminalId=null,commands=[],toastTimer,loading=false;
  const notebook=createNotebook({el,button,toast});
  const countries=Object.fromEntries([['OTHER','待识别'],...allCountries.map(c=>[c.code,c.name])]);
- const labels={login_captcha_changed:'修改登录图形验证码',enrollment_issued:'生成一次性接入命令',enrollment_claimed:'领取 Agent 接入配置',theme_updated:'修改站点主题',node_renewal_stopped:'停止服务器续费提醒',node_renewed:'确认服务器续费',file_read:'查看远程文件',file_saved:'保存远程文件',telegram_updated:'修改 Telegram 设置',telegram_test:'测试 Telegram 通知',telegram_sent:'Telegram 通知已发送',telegram_failed:'Telegram 通知发送失败',login:'管理员登录',login_failed:'登录验证失败',logout:'管理员退出',node_created:'添加服务器',node_updated:'更新服务器',node_deleted:'移除服务器',deploy_done:'部署完成',deploy_failed:'部署失败',ssh_host_trusted:'信任主机',ssh_host_replaced:'更新 SSH 主机指纹',terminal_opened:'连接 SSH',terminal_closed:'关闭 SSH',real_mode_enabled:'启用真实监控',command_created:'添加常用命令',command_updated:'修改常用命令',command_deleted:'移除常用命令',command_executed:'执行常用命令',site_updated:'修改面板设置',password_changed:'修改管理员密码',username_changed:'修改管理员用户名',mfa_enable:'启用二步验证',mfa_disable:'关闭二步验证',agent_connected:'Agent 上线',agent_disconnected:'Agent 离线',deploy_started:'开始部署 Agent',deploy_completed:'Agent 部署完成'};
+ const labels={resource_alerts_changed:'修改资源告警规则',login_captcha_changed:'修改登录图形验证码',enrollment_issued:'生成一次性接入命令',enrollment_claimed:'领取 Agent 接入配置',theme_updated:'修改站点主题',node_renewal_stopped:'停止服务器续费提醒',node_renewed:'确认服务器续费',file_read:'查看远程文件',file_saved:'保存远程文件',telegram_updated:'修改 Telegram 设置',telegram_test:'测试 Telegram 通知',telegram_sent:'Telegram 通知已发送',telegram_failed:'Telegram 通知发送失败',login:'管理员登录',login_failed:'登录验证失败',logout:'管理员退出',node_created:'添加服务器',node_updated:'更新服务器',node_deleted:'移除服务器',deploy_done:'部署完成',deploy_failed:'部署失败',ssh_host_trusted:'信任主机',ssh_host_replaced:'更新 SSH 主机指纹',terminal_opened:'连接 SSH',terminal_closed:'关闭 SSH',real_mode_enabled:'启用真实监控',command_created:'添加常用命令',command_updated:'修改常用命令',command_deleted:'移除常用命令',command_executed:'执行常用命令',site_updated:'修改面板设置',password_changed:'修改管理员密码',username_changed:'修改管理员用户名',mfa_enable:'启用二步验证',mfa_disable:'关闭二步验证',agent_connected:'Agent 上线',agent_disconnected:'Agent 离线',deploy_started:'开始部署 Agent',deploy_completed:'Agent 部署完成'};
  function toast(text,error=false){clearTimeout(toastTimer);$('#toast').textContent=text;$('#toast').classList.toggle('is-error',error);$('#toast').hidden=false;toastTimer=setTimeout(()=>$('#toast').hidden=true,6000);}
  const drag=createRowDrag({el,move:reorder});
  let sessionEpoch=0,sessionGate=null,siteEpoch=0;
@@ -322,7 +323,7 @@ export function initAdmin(hooks,session){
   });
   box.append(label);panel.append(box);
  }
- function siteSettings(panel){const box=el('section','glass admin-box settings-box');box.append(sectionHeading('面板设置','管理公开看板与显示选项'));const form=el('form','settings-form');const [name,nameInput]=field('站点名称','text','name',site.name);nameInput.required=true;nameInput.maxLength=60;const check=el('label','check-field');const input=el('input');input.type='checkbox';input.name='public';input.checked=site.public;check.append(input,document.createTextNode('允许访客查看服务器看板'));form.append(name,check,el('p','form-footnote','IP、SSH 信息与管理操作始终仅管理员可见。'));const save=el('button','primary-button','保存设置');save.type='submit';form.append(save);form.addEventListener('submit',async e=>{e.preventDefault();save.disabled=true;try{const result=await api('/api/admin/site','PUT',{name:nameInput.value.trim(),public:input.checked});siteEpoch++;site=result.site;hooks.setSite?.(site);await refresh();toast('面板设置已保存');}catch(e){toast(e.message,true);}finally{save.disabled=false;}});box.append(form);panel.append(box);domainBindings(panel,{el,field,api,reauth:operations.reauth,toast});loginCaptchaSettings(panel);mfaSettings(panel);}
+ function siteSettings(panel){const box=el('section','glass admin-box settings-box');box.append(sectionHeading('面板设置','管理公开看板与显示选项'));const form=el('form','settings-form');const [name,nameInput]=field('站点名称','text','name',site.name);nameInput.required=true;nameInput.maxLength=60;const check=el('label','check-field');const input=el('input');input.type='checkbox';input.name='public';input.checked=site.public;check.append(input,document.createTextNode('允许访客查看服务器看板'));form.append(name,check,el('p','form-footnote','IP、SSH 信息与管理操作始终仅管理员可见。'));const save=el('button','primary-button','保存设置');save.type='submit';form.append(save);form.addEventListener('submit',async e=>{e.preventDefault();save.disabled=true;try{const result=await api('/api/admin/site','PUT',{name:nameInput.value.trim(),public:input.checked});siteEpoch++;site=result.site;hooks.setSite?.(site);await refresh();toast('面板设置已保存');}catch(e){toast(e.message,true);}finally{save.disabled=false;}});box.append(form);panel.append(box);alertSettings(panel,{el,api,field,heading:sectionHeading,records,toast});domainBindings(panel,{el,field,api,reauth:operations.reauth,toast});loginCaptchaSettings(panel);mfaSettings(panel);}
  async function notificationSettings(panel){
   const box=el('section','glass admin-box settings-box telegram-settings');
   box.append(sectionHeading('Telegram 通知','选择提醒事件，及时了解服务器状态'));
@@ -362,7 +363,9 @@ export function initAdmin(hooks,session){
    const [onlineField,online]=check('服务器上线','notifyOnline',saved.notifyOnline);
    const [offlineField,offline]=check('服务器离线','notifyOffline',saved.notifyOffline);
    const [renewalField,renewal]=check('服务器续费','notifyRenewal',saved.notifyRenewal);
-   const [loginField,login]=check('管理员登录','notifyLogin',saved.notifyLogin);events.append(onlineField,offlineField,renewalField,loginField);
+   const [loginField,login]=check('管理员登录','notifyLogin',saved.notifyLogin);
+   const [resourcesField,resources]=check('资源告警与恢复（含群组）','notifyResources',saved.notifyResources);
+   events.append(onlineField,offlineField,renewalField,loginField,resourcesField);
    const [clearField,clear]=check('清除已保存的 Token','clearToken',false);
    const note=el('p','form-footnote','请先向 Bot 发送 /start。离线持续 20 秒后提醒；续费提前 3 天提醒，同日到期自动合并，每个周期发送一次（UTC+8）。');
    const error=el('p','form-error');error.setAttribute('role','alert');
@@ -396,7 +399,7 @@ export function initAdmin(hooks,session){
    form.addEventListener('submit',async e=>{
     e.preventDefault();busy=true;save.disabled=true;test.disabled=true;error.textContent='';
     try{
-     const v=await api('/api/admin/telegram','PUT',{enabled:enabled.checked,token:tokenInput.value.trim(),chatId:chat.value.trim(),notifyOnline:online.checked,notifyOffline:offline.checked,notifyRenewal:renewal.checked,notifyLogin:login.checked,clearToken:clear.checked});
+     const v=await api('/api/admin/telegram','PUT',{enabled:enabled.checked,token:tokenInput.value.trim(),chatId:chat.value.trim(),notifyOnline:online.checked,notifyOffline:offline.checked,notifyRenewal:renewal.checked,notifyLogin:login.checked,notifyResources:resources.checked,clearToken:clear.checked});
      if(!box.isConnected)return;
      reflectSaved(v);toast('Telegram 通知设置已保存');
     }catch(e){error.textContent=e.message;}
@@ -413,7 +416,7 @@ export function initAdmin(hooks,session){
    const [groupEnabledField,groupEnabled]=check('启用群组通知','groupEnabled',saved.group?.enabled===true);
    const [groupChatField,groupChat]=field('群组 ID','text','groupChatId',saved.group?.chatId||'');
    groupChat.placeholder='例如 -1001234567890';groupChat.maxLength=17;groupChat.spellcheck=false;
-   const groupNote=el('p','form-footnote','使用上方保存的 Bot。请先将 Bot 加入群组并设为管理员；本群仅接收服务器上线、离线和恢复通知。');
+   const groupNote=el('p','form-footnote','使用上方保存的 Bot。请先将 Bot 加入群组并设为管理员；群组接收服务器状态和已开启的资源告警，隐藏进程名称和 PID。');
    const groupError=el('p','form-error'),groupStatus=el('div','notification-status'),groupActions=el('div','notification-actions');
    groupError.setAttribute('role','alert');groupStatus.setAttribute('role','status');
    const groupSave=el('button','primary-button','验证并保存'),groupTest=el('button','secondary-button','发送群组测试');
@@ -607,9 +610,11 @@ export function initAdmin(hooks,session){
   });
   const row=el('dl','detail-inspector-actions'),action=el('dd'),hardware=root.querySelector('.detail-hardware');
   row.append(el('dt','','实时查询'),action);action.append(inspect);hardware.append(row);root.append(note,section);
+  const updateProcesses=processPanel(root,el);
   let previous=null;
   return ()=>{
    const r=records.find(record=>record.public.id===node.id);
+   updateProcesses(r);
    if(!r){section.hidden=note.hidden=row.hidden=true;previous=null;hardware.classList.remove('detail-hardware-admin');return;}
    const raw=[r.providerName,r.providerURL,r.expiresAt,r.renewalCycleLabel,r.renewalAmount,r.renewalCurrency,r.notifyRenewal,r.agentVersion,r.notes];
    if(previous&&raw.every((v,i)=>v===previous[i]))return;

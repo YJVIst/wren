@@ -281,3 +281,14 @@ html::-webkit-scrollbar,#node-dialog::-webkit-scrollbar{display:none;width:0;hei
 .weekly-message{font-size:13px;text-align:center;padding:48px 0;color:var(--muted)}
 .weekly-retry{color:var(--accent);padding:8px}
 @media(max-width:400px){.detail-modes{margin-right:5px}.detail-modes button{min-height:34px;padding:0 8px}}
+
+.resource-warning:not([hidden]){
+ display:flex;align-items:center;gap:8px;min-width:0;padding:8px 10px;
+ color:var(--warning);border-radius:10px;background:color-mix(in srgb,currentColor 10%,transparent);
+ font-size:12px;line-height:1.45;
+}
+.server-card .resource-warning{margin-top:13px}
+.resource-warning strong{white-space:nowrap;font-weight:600}
+.warning-mark{display:grid;place-items:center;flex:none;width:16px;height:16px;border-radius:50%;border:1.5px solid currentColor;font-size:11px;line-height:1;font-weight:700}
+.warning-summary{margin-left:auto;text-align:right;overflow-wrap:anywhere;color:var(--text);min-width:0}
+.detail-live>.resource-warning{margin:10px 0}

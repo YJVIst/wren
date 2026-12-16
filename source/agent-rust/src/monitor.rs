@@ -1,4 +1,5 @@
 mod counts;
+mod processes;
 use crate::{
     Result, VERSION,
     wire::{MAX_CPUS, Metrics, NetworkInterface, Volume},
@@ -386,6 +387,7 @@ fn rate(now: u64, old: u64, seconds: f64, same: bool) -> Option<f64> {
     }
 }
 pub struct Collector {
+    processes: processes::Sampler,
     previous: Option<CpuSnapshot>,
     network_previous: HashMap<String, NetSample>,
     disk_previous: HashMap<u64, DiskSample>,
@@ -419,6 +421,7 @@ impl Collector {
             .unwrap_or_default();
         let system = os_name(&release);
         Self {
+            processes: Default::default(),
             previous: CpuSnapshot::parse(&stat).ok(),
             network_previous: HashMap::new(),
             disk_previous: HashMap::new(),
@@ -491,6 +494,13 @@ impl Collector {
         (out, true)
     }
     pub fn sample(&mut self, country: &crate::country::Country) -> Result<Metrics> {
+        self.sample_with_watch(country, None)
+    }
+    pub fn sample_with_watch(
+        &mut self,
+        country: &crate::country::Country,
+        watch: Option<crate::wire::ProcessWatch>,
+    ) -> Result<Metrics> {
         let previous = self.previous.take();
         let now = CpuSnapshot::parse(&read_text("/proc/stat", 4 * 1024 * 1024)?)?;
         let (memory_total, memory_used, swap_total, swap_used) =
@@ -528,6 +538,7 @@ impl Collector {
             network_available,
             network,
             system_counts: counts::collect(),
+            processes: self.processes.sample(watch, memory_total),
             latency_probe: true,
             cpu: usage.unwrap_or(0.0),
             cpu_cores,

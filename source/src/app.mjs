@@ -53,9 +53,9 @@ function boardResource(label,kind){
  const usage=el('div','resource-value'),value=document.createTextNode(''),total=el('span','resource-total');
  usage.append(el('span','sr-only','已用 / 总量 '),value,total);
  const track=el('div','board-meter'),bar=el('i');
- track.setAttribute('role','meter');track.setAttribute('aria-label',label+'使用率');track.append(bar);
+ track.append(bar);
  row.append(heading,usage,track);
- return {row,bar,track,value,total,ratio};
+ return {row,bar,track,value,total,ratio,label};
 }
 function openButton(node,cls,text){const b=el('button',cls,text);b.type='button';b.dataset.node=node.id;b.setAttribute('aria-label',`查看 ${node.name} 详情`);b.addEventListener('click',()=>openDetail(node.id));return b;}
 const environmentNames = new Map(Object.entries({
@@ -82,6 +82,20 @@ function specifications(node){
  specs.append(hardware,system);
  return specs;
 }
+const alertNames=new Map([['cpu','CPU'],['memory','内存'],['swap','Swap'],['disk','磁盘'],['processCpu','进程 CPU'],['processMemory','进程内存']]);
+function alertBanner(){
+ const bar=el('div','resource-warning'),mark=el('span','warning-mark','!');
+ mark.setAttribute('aria-hidden','true');bar.hidden=true;bar.setAttribute('role','status');
+ bar.append(mark,el('strong','','资源告警'),el('span','warning-summary'));return bar;
+}
+function showAlerts(bar,n,record){
+ const kinds=n.online?n.resourceAlerts:null;
+ if(!kinds?.length){bar.hidden=true;setText(bar.lastElementChild,'');return;}
+ const labels=kinds.map(k=>alertNames.get(k)).filter(Boolean);
+ const proc=record?.resourceDetails?.find(item=>item.pid);
+ if(proc)labels.push(proc.name+' · PID '+proc.pid);
+ setText(bar.lastElementChild,labels.join(' / '));bar.hidden=false;
+}
 function makeCard(node){
  const article=el('article','server-card'+(node.online?'':' is-offline'));
  article.dataset.id=node.id;article.setAttribute('aria-labelledby','title-'+node.id);
@@ -104,7 +118,7 @@ function makeCard(node){
  const up=el('span','uptime'),availability=el('span','report-rate');
  const uptime=node.online?'运行 '+node.uptime:node.pending?'等待首次上报':'最后上报 '+node.lastSeenMinutes+' 分钟前';
  up.append(icon('clock'),document.createTextNode(uptime));patchReportRate(availability,node);
- footer.append(up,availability);article.append(heading,specifications(node),content,footer);
+ footer.append(up,availability);article.append(heading,alertBanner(),specifications(node),content,footer);
  patchLatencyBadge(article.querySelector('.latency-badge'),node);admin?.decorateCard(article,node);
  article.addEventListener('click',event=>{
   if(event.defaultPrevented||event.target.closest('button,a,select,option,input,textarea,label,[contenteditable]'))return;
@@ -326,7 +340,17 @@ function patchResource(r,values,online,duration){
  setText(r.ratio,ratio!==null?ratio.toFixed(1)+'%':online?'未启用':'暂无数据');
  r.bar.style.transitionDuration=duration+'ms';r.bar.style.transform='scaleX('+((ratio||0)/100)+')';
  r.track.classList.toggle('warning',ratio>=85);
- if(ratio===null)r.track.removeAttribute('aria-valuenow');else r.track.setAttribute('aria-valuenow',ratio.toFixed(1));
+ if(ratio===null){
+  r.track.setAttribute('role','img');
+  r.track.setAttribute('aria-label',r.label+'使用率'+r.ratio.textContent);
+  r.track.removeAttribute('aria-valuenow');
+ }else{
+  if(r.track.getAttribute('role')!=='meter'){
+   r.track.setAttribute('role','meter');
+   r.track.setAttribute('aria-label',r.label+'使用率');
+  }
+  r.track.setAttribute('aria-valuenow',ratio.toFixed(1));
+ }
 }
 function sameCard(a,b){
  return a.id===b.id&&a.name===b.name&&a.group===b.group&&a.pinned===b.pinned&&a.country===b.country&&a.city===b.city&&
@@ -340,6 +364,7 @@ function stableListEntry(old,n){
  return true;
 }
 function patchCard(view,n,record){
+ if(n.resourceAlerts?.length||!view.warning.hidden)showAlerts(view.warning,n,record);
  if(record&&view.ip){
   setText(view.ip,record.currentIP);
   if(view.ip.parentElement.title!==record.ip)view.ip.parentElement.title=record.ip;
@@ -372,7 +397,7 @@ function syncCards(list){
   if(!v||v.admin!==isAdmin||!sameCard(v.node,n)){
    const card=makeCard(n);
    if(v){if(cursor===v.card)cursor=card;nearViewport.unobserve(v.card);visibleCards.delete(v);v.motion?.cancel();v.card.replaceWith(card);}
-   v={node:n,card,admin:isAdmin,environment:card.querySelector('.environment-value'),system:card.querySelector('.system-value'),latency:card.querySelector('.latency-badge'),availability:card.querySelector('.report-rate'),uptime:card.querySelector('.uptime').lastChild,ip:card.querySelector('.admin-ip-row code')};cardViews.set(n.id,v);
+   v={node:n,card,warning:card.querySelector('.resource-warning'),admin:isAdmin,environment:card.querySelector('.environment-value'),system:card.querySelector('.system-value'),latency:card.querySelector('.latency-badge'),availability:card.querySelector('.report-rate'),uptime:card.querySelector('.uptime').lastChild,ip:card.querySelector('.admin-ip-row code')};cardViews.set(n.id,v);
    // Paint the first two rows with their metrics before observing later updates.
    if(index<6)updateMetrics(v);
    nearViewport.observe(card);
@@ -572,7 +597,8 @@ function createDetail(node){
  reporting.append(reportGrid);
  const live=el('div','detail-live'),history=el('section','weekly');
  history.hidden=true;history.setAttribute('aria-label','历史监控');
- live.append(hardware,reporting,chart,perCore.section,stealChart,notice,resources,disks,network.section);
+ const warning=alertBanner();
+ live.append(warning,hardware,reporting,chart,perCore.section,stealChart,notice,resources,disks,network.section);
  root.replaceChildren(heading,live,history);
  const destroyModes=node.demo?null:detailModes(node.id,live,history);
  const updateAdmin=admin?.decorateDetail(live,node);
@@ -592,6 +618,7 @@ function createDetail(node){
   setText(percentage,reportPercent(stats));
   const reportValues=stats?[observedDuration(stats.observedSeconds-stats.offlineSeconds),observedDuration(stats.offlineSeconds),stats.disconnects+' 次',stats.lastDisconnect?new Date(stats.lastDisconnect*1000).toLocaleString('zh-CN',{hour12:false}):'暂无记录']:['等待观测','—','—','—'];
   reportFields.forEach((field,index)=>setText(field,reportValues[index]));
+  showAlerts(warning,n);
   patchCpuTemperature(temperature,n);
   if(n.online){
    const cpu=finite(n.cpu)?n.cpu.toFixed(1)+'%':'—';

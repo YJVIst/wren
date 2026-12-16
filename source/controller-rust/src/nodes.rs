@@ -72,6 +72,11 @@ pub fn renewal_due(n: &Node, at: i64) -> bool {
 }
 pub fn admin_node(n: &Node) -> Value {
     let mut v = serde_json::to_value(n).expect("node serializable");
+    let categories = n.monitor.categories();
+    if !categories.is_empty() {
+        v["public"]["resourceAlerts"] = json!(categories)
+    }
+    n.monitor.admin(&mut v);
     v["renewalDue"] = json!(renewal_due(n, now()));
     v["renewalDay"] = json!(renewal_day(&n.expires_at));
     v["renewalCycleLabel"] = json!(n.renewal_cycle.label());

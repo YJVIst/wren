@@ -57,13 +57,15 @@ fn run_main() -> Result<()> {
         let country_task=tokio::spawn(country::run(tls.clone(),country_tx,stop.clone()));
         let(metrics_tx,metrics_rx)=watch::channel::<Option<Metrics>>(None);
         let sample_stop=stop.clone();
+        let (process_tx,process_rx)=watch::channel(None);
         let sample_task=tokio::spawn(async move{
             let mut collector=Collector::new();
             let mut ticker=tokio::time::interval_at(Instant::now()+Duration::from_secs(3),Duration::from_secs(3));ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
             loop{
                 tokio::select!{_=sample_stop.cancelled()=>return,_=ticker.tick()=>{}}
                 let country=country_rx.borrow().clone();
-                let job=tokio::task::spawn_blocking(move||{let value=collector.sample(&country);(collector,value)});
+                let rules=*process_rx.borrow();
+                let job=tokio::task::spawn_blocking(move||{let value=collector.sample_with_watch(&country,rules);(collector,value)});
                 let Ok((next,value))=job.await else{sample_stop.cancel();return;};collector=next;
                 if let Ok(value)=value{metrics_tx.send_replace(Some(value));}
             }
@@ -78,7 +80,8 @@ fn run_main() -> Result<()> {
         loop{
             generation+=1;
             let started=Instant::now();
-            tokio::select!{_=stop.cancelled()=>break,_=connection::connect(&config,&health_tx,generation,control_tls.clone(),metrics_rx.clone(),stop.clone())=>{}}
+            tokio::select!{_=stop.cancelled()=>break,_=connection::connect(&config,&health_tx,generation,control_tls.clone(),metrics_rx.clone(),&process_tx,stop.clone())=>{}}
+            process_tx.send_replace(None);
             if stop.is_cancelled(){break;}
             if started.elapsed()>Duration::from_secs(60){delay=Duration::from_secs(1);}
             let mut random=[0u8;2];

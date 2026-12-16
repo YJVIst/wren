@@ -439,6 +439,14 @@ impl App {
         if crate::theme_video::recover(&dir, &mut data.theme.video) || theme_migrated {
             atomic_json(&dir.join("nodes.json"), &data).map_err(|_| "theme migration failed")?;
         }
+        if !data.alert_rules.valid()
+            || data
+                .nodes
+                .iter()
+                .any(|n| n.alert_rules.is_some_and(|r| !r.valid()))
+        {
+            return Err("invalid resource alert rules");
+        }
         if data.nodes.len() > MAX_NODES || data.commands.len() > 50 {
             return Err("state limits exceeded");
         }
@@ -834,6 +842,7 @@ impl Inner {
                 0
             };
             if n.last_seen == 0 || t - n.last_seen > crate::availability::REPORT_TIMEOUT {
+                n.monitor = Default::default();
                 n.public.mark_offline();
             }
             if n.latency_at == 0 || t - n.latency_at > 15 {

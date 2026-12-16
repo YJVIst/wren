@@ -162,6 +162,11 @@ fn unpack(value: Value, passphrase: &str) -> ApiResult<Bundle> {
     }
     let b: Bundle = serde_json::from_slice(&raw).map_err(|_| error("备份内容不正确"))?;
     if b.schema != 1
+        || !b.data.alert_rules.valid()
+        || b.data
+            .nodes
+            .iter()
+            .any(|n| n.alert_rules.is_some_and(|r| !r.valid()))
         || b.data.nodes.len() > MAX_NODES
         || b.data.commands.len() > 50
         || !valid_text(&b.data.site.name, 60)

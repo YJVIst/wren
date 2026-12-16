@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 mod agent_mtls;
+mod alerts;
 mod auth;
 mod availability;
 mod backup;

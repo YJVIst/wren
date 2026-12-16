@@ -198,6 +198,10 @@ impl PublicNode {
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Node {
+    #[serde(rename = "alertRules", skip_serializing_if = "Option::is_none")]
+    pub alert_rules: Option<crate::alerts::Rules>,
+    #[serde(skip)]
+    pub monitor: crate::alerts::Monitor,
     #[serde(skip)]
     pub report_history: crate::availability::History,
     #[serde(rename = "renewalCycle")]
@@ -264,6 +268,8 @@ pub struct Site {
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Data {
+    #[serde(rename = "alertRules")]
+    pub alert_rules: crate::alerts::Rules,
     pub theme: crate::theme::Theme,
     #[serde(rename = "commands", deserialize_with = "null_default")]
     pub commands: Vec<SavedCommand>,
@@ -387,6 +393,8 @@ pub struct SignedRelease {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TelegramConfig {
+    #[serde(rename = "notifyResources")]
+    pub resources: bool,
     #[serde(rename = "notifyLogin")]
     pub login: bool,
     #[serde(rename = "notifyRenewal")]
@@ -434,6 +442,8 @@ pub struct RenewalMember {
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TelegramEvent {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub resource_summary: String,
     #[serde(default)]
     pub group: bool,
     #[serde(default)]
@@ -516,6 +526,7 @@ impl Default for TelegramConfig {
     fn default() -> Self {
         Self {
             login: false,
+            resources: true,
             enabled: false,
             token: String::new(),
             chat_id: String::new(),

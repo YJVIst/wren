@@ -171,6 +171,7 @@ pub async fn connect(
     generation_id: u64,
     tls: Arc<rustls::ClientConfig>,
     mut metrics: watch::Receiver<Option<Metrics>>,
+    process_tx: &watch::Sender<Option<crate::wire::ProcessWatch>>,
     stop: CancellationToken,
 ) -> Result<()> {
     config.validate()?;
@@ -273,7 +274,8 @@ pub async fn connect(
             changed=metrics.changed()=>{
                 if changed.is_err(){return Err("metric sampler stopped");}
                 let sample=metrics.borrow_and_update().clone();
-                if let Some(sample)=sample{
+                if let Some(mut sample)=sample{
+                    if process_tx.borrow().is_none(){sample.processes=None;}
                     sequence=sequence.checked_add(1).ok_or("metric sequence exhausted")?;
                     let mut msg=Message::new("metrics","");msg.sequence=sequence;msg.metrics=Some(sample);send(&out,msg).await?;
                 }
@@ -291,7 +293,7 @@ pub async fn connect(
                 if frames>2000||traffic>12*1024*1024{return Err("control traffic limit reached");}
                 match msg.kind.as_str(){
                     "ping"=>{if msg.session.len()!=32{return Err("invalid latency probe");}send(&out,Message::new("pong",&msg.session)).await?;},
-                    "ack"=>{health.send_replace(Some(crate::management::HealthAck::new(generation_id,panel_origin.clone())));},
+                    "ack"=>{process_tx.send_replace(msg.process_watch);health.send_replace(Some(crate::management::HealthAck::new(generation_id,panel_origin.clone())));},
                     "ssh_open"=>{
                         if msg.session.len()!=32{return Err("invalid terminal session");}
                         if tunnels.contains_key(&msg.session)||tunnels.len()>=crate::wire::MAX_TUNNELS{

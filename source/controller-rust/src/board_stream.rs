@@ -30,6 +30,8 @@ fn snapshot(i: &mut Inner, admin: bool) -> ApiResult<Arc<[u8]>> {
         struct BoardNode<'a> {
             #[serde(flatten)]
             node: &'a crate::model::PublicNode,
+            #[serde(rename = "resourceAlerts", skip_serializing_if = "Vec::is_empty")]
+            alerts: Vec<crate::alerts::Kind>,
             demo: bool,
         }
         #[derive(serde::Serialize)]
@@ -48,6 +50,7 @@ fn snapshot(i: &mut Inner, admin: bool) -> ApiResult<Arc<[u8]>> {
                 .filter(|n| n.visible && !n.removing)
                 .map(|n| BoardNode {
                     node: &n.public,
+                    alerts: n.monitor.categories(),
                     demo: n.demo,
                 })
                 .collect(),

@@ -285,6 +285,7 @@ fn dispatch(app: &App, c: &Context, body: &[u8]) -> ApiResult<ApiReply> {
             app.guard(&mut i, c, true, false)?;
             Ok(ApiReply::ok(crate::billing::summary(&i.data.nodes, now())))
         }
+        ("/api/admin/resource-alerts", _) => crate::alerts::api(app, &mut i, c, body),
         ("/api/admin/nodes", "POST") => nodes::save_node(app, &mut i, c, "", body),
         ("/api/admin/login-captcha", "PUT") => crate::captcha::setting(app, &mut i, c, body),
         ("/api/admin/domains", _) => crate::domains::api(app, &mut i, c, body),
