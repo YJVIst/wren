@@ -57,14 +57,14 @@ export function initAdmin(hooks,session){
   if(admin)loginPassword.value='';
   $('#admin-badge').hidden=!admin;$('#admin-entry').setAttribute('aria-label',admin?'打开管理后台':'管理员登录');$('#admin-entry').replaceChildren(icon('settings'));}
  function loseAuth(){updateOverview=null;notebook.clear();enrollmentDialog.close();terminalUI?.close(true);inspectorUI.close();operations.clear();renewalUI.clear();sessionEpoch++;auth={authenticated:false};csrf='';records=[];commands=[];serverUI.clear();$('#command-form').reset();adminOpen=false;$('#admin-view').hidden=true;$('#admin-view').replaceChildren();$('#main-content').hidden=false;for(const p of document.querySelectorAll('.admin-ip-row'))p.remove();for(const id of ['#node-editor','#delete-dialog','#terminal-dialog','#command-editor','#terminal-paste-dialog'])closeDialog(id);$('#node-form').reset();if($('#terminal-target'))$('#terminal-target').textContent='';authUI();hooks.onLogout?.();}
- let refreshQueued=false;
+ let refreshQueued=null;
  function withCurrentIP(record){
   return {...record,currentIP:currentAddress(record)};
  }
  let boardRead=null,boardRetryUntil=0;
  function cancelBoardRead(){boardRead?.abort();}
  let lastAdminPaint=-Infinity;
- function presentBoard(result,asAdmin,background,updateSite){
+ function presentBoard(result,asAdmin,mode,updateSite){
    if(updateSite)site=result.site;
    records=asAdmin?result.nodes.map(row=>withCurrentIP(result.checkedAt&&row.health?
     {...row,health:{...row.health,checkedAt:result.checkedAt}}:row)):[];
@@ -72,20 +72,25 @@ export function initAdmin(hooks,session){
    hooks.setData(publicNodes,site,result.preview,result.themeRevision);
    renewalUI.update(records);
    if(asAdmin)void operations.pollVersions();
-   if(adminOpen&&!drag.busy&&(!background||performance.now()-lastAdminPaint>=4000)){
+   // Paint deployment steps immediately without unmounting the active admin page.
+   if(adminOpen&&!drag.busy&&(mode!=='background'||performance.now()-lastAdminPaint>=4000)){
     lastAdminPaint=performance.now();
-    if(background&&activeTab==='servers')serverUI.update();
-    else if(background&&activeTab==='overview')updateOverview?.();
-    else if(!background)renderAdmin();
+    if(mode==='full')renderAdmin();
+    else if(activeTab==='servers')serverUI.update();
+    else if(activeTab==='overview')updateOverview?.();
     if(activeTab==='versions')operations.update();
    }
  }
  function receiveBoard(result,asAdmin){
-  if(!sessionGate&&!loading&&asAdmin===!!auth.authenticated)presentBoard(result,asAdmin,true,true);
+  if(!sessionGate&&!loading&&asAdmin===!!auth.authenticated)presentBoard(result,asAdmin,'background',true);
  }
- async function refresh(background=false){
-  if(background&&Date.now()<boardRetryUntil)return;
-  if(loading){if(!background)refreshQueued=true;return;}
+ function refresh(background=false){return readBoard(background?'background':'full');}
+ async function readBoard(mode){
+  if(mode!=='full'&&Date.now()<boardRetryUntil)return;
+  if(loading){
+   if(mode==='full'||(mode==='deployment'&&!refreshQueued))refreshQueued=mode;
+   return;
+  }
   loading=true;
   const read=new AbortController();boardRead=read;
   let timedOut=false;
@@ -98,16 +103,17 @@ export function initAdmin(hooks,session){
    if(timedOut)throw Error('实时数据读取超时');
    if(read.signal.aborted||epoch!==sessionEpoch)return;
    boardRetryUntil=0;
-   presentBoard(result,asAdmin,background,siteVersion===siteEpoch);
+   presentBoard(result,asAdmin,mode,siteVersion===siteEpoch);
   }catch(error){
    if(error.staleSession||(read.signal.aborted&&!timedOut))return;
    if(error.status===429)boardRetryUntil=Date.now()+1000*error.retryAfter;
    const denied=error.status===403||error.status===401;
    hooks.onLoadError(timedOut?'实时数据读取超时':error.message,denied);
-   if(!background&&!denied)toast(error.message,true);
+   if(mode!=='background'&&!denied)toast(error.message,true);
   }finally{
    clearTimeout(timeout);boardRead=null;loading=false;
-   if(refreshQueued){refreshQueued=false;void refresh();}else if(!background){hooks.reconnectBoard();}
+   if(mode==='full'&&refreshQueued!=='full')hooks.reconnectBoard();
+   if(refreshQueued){const next=refreshQueued;refreshQueued=null;void readBoard(next);}
   }
  }
  const loginDialog=$('#login-dialog'), loginForm=$('#login-form'), loginError=$('#login-error');
@@ -553,10 +559,10 @@ export function initAdmin(hooks,session){
  const fillLease=setupLeaseFields($('#node-form'));
  function openEditor(id){if(!auth.authenticated)return;const r=records.find(n=>n.public.id===id);const form=$('#node-form');form.reset();fillLease(r);form.elements.id.value=id||'';form.elements.name.value=r?.public.name||'';form.elements.group.value=r?.public.group||'';form.elements.pinned.checked=!!r?.public.pinned;form.elements.notes.value=r?.notes||'';$('#node-groups').replaceChildren(...[...new Set(records.map(n=>n.public.group).filter(Boolean))].map(g=>new Option(g,g)));form.elements.ip.value=r?.ip||'';form.elements.port.value=r?.port||22;form.elements.username.value=r?.username||'root';form.elements.password.value='';form.elements.code.value=r?.countryAuto?'OTHER':r?.public.code||'OTHER';form.elements.password.required=!r;form.elements.password.placeholder=r?'留空保留，填写重新部署':'仅用于安装 Agent';$('#node-save').textContent=r?'保存服务器':'安装并接入';form.elements.city.value=r?.public.city==='待识别'?'':r?.public.city||'';form.elements.visible.checked=r?r.visible:true;form.elements.providerName.value=r?.providerName||'';form.elements.providerURL.value=r?.providerURL||'';form.elements.expiresAt.value=localExpiry(r?.expiresAt);form.elements.notifyRenewal.checked=!!r?.notifyRenewal;form.elements.renewalVersion.value=r?.renewalVersion||'';$('#editor-title').textContent=r?'编辑服务器':'添加服务器';$('#node-error').textContent='';accessMethod.value='ssh';accessMethod.onchange();$('#node-editor').showModal();form.elements.name.focus();}
  $('#node-editor').addEventListener('close',()=>$('#node-form').elements.password.value='');
- async function watchDeployment(id){try{for(let i=0;i<70;i++){await new Promise(r=>setTimeout(r,4000));if(!auth.authenticated)return;const {job}=await api('/api/admin/deploy/'+encodeURIComponent(id));await refresh();if(job.state!=='running'){toast(job.message,job.state!=='done');return;}}}catch(e){toast(e.message,true);}}
+ async function watchDeployment(id){try{for(let i=0;i<70;i++){await new Promise(r=>setTimeout(r,4000));if(!auth.authenticated)return;const {job}=await api('/api/admin/deploy/'+encodeURIComponent(id));await readBoard('deployment');if(job.state!=='running'){toast(job.message,job.state!=='done');return;}}}catch(e){toast(e.message,true);}}
  $('#node-form').addEventListener('submit',async event=>{event.preventDefault();const f=event.currentTarget,id=f.elements.id.value,save=$('#node-save');save.disabled=true;$('#node-error').textContent='';const manual=accessMethod.value==='command';try{const code=f.elements.code.value,password=manual?'':f.elements.password.value;
  const result=await api('/api/admin/nodes'+(id?'/'+encodeURIComponent(id):''),id?'PATCH':'POST',{name:f.elements.name.value.trim(),group:f.elements.group.value.trim(),pinned:f.elements.pinned.checked,notes:f.elements.notes.value,ip:f.elements.ip.value.trim(),port:Number(f.elements.port.value),username:f.elements.username.value.trim(),password:'',country:countries[code]||code,city:f.elements.city.value.trim(),code,visible:f.elements.visible.checked,providerName:f.elements.providerName.value.trim(),providerURL:f.elements.providerURL.value.trim(),expiresAt:f.elements.expiresAt.value?(f.elements.expiresAt.value===localExpiry(records.find(r=>r.public.id===id)?.expiresAt)?records.find(r=>r.public.id===id).expiresAt:new Date(f.elements.expiresAt.value).toISOString()):'',notifyRenewal:f.elements.notifyRenewal.checked,renewalVersion:f.elements.renewalVersion.value,...leaseInput(f)});f.elements.id.value=result.node.public.id;f.elements.renewalVersion.value=result.node.renewalVersion||'';
- if(password){const deployment=await api('/api/admin/deploy','POST',{id:result.node.public.id,password});watchDeployment(deployment.job.id);toast('部署已开始，可在服务器列表查看进度。');}else if(!manual)toast('服务器已保存');if(manual){await showEnrollment(result.node.public.id);}else{closeDialog('#node-editor');}await refresh();}catch(e){$('#node-error').textContent=e.message;}finally{f.elements.password.value='';save.disabled=false;accessMethod.onchange();}});
+ if(password){const deployment=await api('/api/admin/deploy','POST',{id:result.node.public.id,password});watchDeployment(deployment.job.id);toast('部署已开始，可在服务器列表查看进度。');}else if(!manual)toast('服务器已保存');if(manual){await showEnrollment(result.node.public.id);}else{closeDialog('#node-editor');}await readBoard(password?'deployment':'full');}catch(e){$('#node-error').textContent=e.message;}finally{f.elements.password.value='';save.disabled=false;accessMethod.onchange();}});
  function confirmDelete(id,forget=false){forgetRemoval=forget;const record=records.find(r=>r.public.id===id);if(!record)return;removeId=id;$('#delete-description').textContent=forget?'仅撤销面板中的记录与凭据？远端 Agent 需要在被控机上手动清理。':record.public.online?'移除 '+record.public.name+' 并清除其 Agent 配置？其他应用不受影响。':'该节点已离线，仅移除面板记录并撤销凭据。服务器上的其他应用不会被修改。';$('#delete-dialog').showModal();}
  $('#delete-cancel').addEventListener('click',()=>closeDialog('#delete-dialog'));$('#delete-confirm').addEventListener('click',async()=>{const b=$('#delete-confirm');b.disabled=true;try{const removal=await api('/api/admin/nodes/'+encodeURIComponent(removeId),'DELETE',forgetRemoval?{forget:true}:undefined);closeDialog('#delete-dialog');await refresh();toast(removal.pending?'正在清除远端探针配置':'服务器记录已移除');}catch(e){toast(e.message,true);}finally{b.disabled=false;}});
  async function logout(){if(!notebook.leave())return;try{const result=await api('/api/logout','POST',{});terminalUI?.close(true);loseAuth();auth=result;csrf=result.csrf||'';await refresh();toast('已退出管理员登录');}catch(e){if(adminOpen)renderAdmin();toast(e.message,true);}}
